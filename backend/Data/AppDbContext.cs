@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<Examination> Examinations => Set<Examination>();
     public DbSet<ExamQuestion> ExamQuestions => Set<ExamQuestion>();
     public DbSet<ExamAssignment> ExamAssignments => Set<ExamAssignment>();
+    public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
+    public DbSet<StudentAnswer> StudentAnswers => Set<StudentAnswer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -92,6 +94,45 @@ public class AppDbContext : DbContext
                   .WithMany(u => u.ExamAssignments)
                   .HasForeignKey(ea => ea.StudentId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamAttempt>(entity =>
+        {
+            entity.HasIndex(a => new { a.ExaminationId, a.StudentId }).IsUnique();
+            entity.HasIndex(a => a.ExamAssignmentId).IsUnique();
+            entity.HasIndex(a => new { a.Status, a.DeadlineUtc });
+            entity.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+
+            entity.HasOne(a => a.ExamAssignment)
+                  .WithMany()
+                  .HasForeignKey(a => a.ExamAssignmentId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(a => a.Examination)
+                  .WithMany()
+                  .HasForeignKey(a => a.ExaminationId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(a => a.Student)
+                  .WithMany()
+                  .HasForeignKey(a => a.StudentId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudentAnswer>(entity =>
+        {
+            entity.HasIndex(sa => new { sa.ExamAttemptId, sa.QuestionId }).IsUnique();
+            entity.Property(sa => sa.SelectedOption).HasConversion<string>().HasMaxLength(5);
+
+            entity.HasOne(sa => sa.ExamAttempt)
+                  .WithMany(a => a.Answers)
+                  .HasForeignKey(sa => sa.ExamAttemptId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sa => sa.Question)
+                  .WithMany()
+                  .HasForeignKey(sa => sa.QuestionId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
