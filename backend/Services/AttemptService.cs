@@ -280,6 +280,9 @@ public class AttemptService : IAttemptService
                 ObtainedMarks = a.ObtainedMarks ?? 0,
                 TotalMarks = a.Examination.TotalMarks,
                 PassingMarks = a.Examination.PassingMarks,
+                Percentage = a.Examination.TotalMarks > 0
+                    ? Math.Round((double)(a.ObtainedMarks ?? 0) / a.Examination.TotalMarks * 100, 1)
+                    : 0,
                 IsPassed = a.IsPassed ?? false
             })
             .ToListAsync();
@@ -333,9 +336,35 @@ public class AttemptService : IAttemptService
                 ObtainedMarks = a.ObtainedMarks ?? 0,
                 TotalMarks = exam.TotalMarks,
                 PassingMarks = exam.PassingMarks,
+                Percentage = exam.TotalMarks > 0
+                    ? Math.Round((double)(a.ObtainedMarks ?? 0) / exam.TotalMarks * 100, 1)
+                    : 0,
                 IsPassed = a.IsPassed ?? false
             })
             .ToListAsync();
+    }
+
+    public async Task<int> FinalizeExpiredAttemptsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var expiredIds = await _db.ExamAttempts
+            .Where(a => a.Status == AttemptStatus.InProgress
+                        && a.DeadlineUtc.HasValue
+                        && a.DeadlineUtc.Value <= now)
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var attemptId in expiredIds)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            await FinalizeAndEvaluateInternalAsync(attemptId, AttemptStatus.AutoSubmitted, now);
+        }
+
+        return expiredIds.Count;
     }
 
     private async Task<AttemptResultDto> FinalizeAndEvaluateInternalAsync(
@@ -478,8 +507,14 @@ public class AttemptService : IAttemptService
         ObtainedMarks = attempt.ObtainedMarks ?? 0,
         TotalMarks = attempt.Examination.TotalMarks,
         PassingMarks = attempt.Examination.PassingMarks,
+        Percentage = ComputePercentage(attempt.ObtainedMarks ?? 0, attempt.Examination.TotalMarks),
         IsPassed = attempt.IsPassed ?? false
     };
+
+    private static double ComputePercentage(int obtainedMarks, int totalMarks)
+    {
+        return totalMarks > 0 ? Math.Round((double)obtainedMarks / totalMarks * 100, 1) : 0;
+    }
 
     private static DateTime? ComputeDeadlineUtc(DateTime startedAtUtc, int? durationMinutes, DateTime? endsAtUtc)
     {

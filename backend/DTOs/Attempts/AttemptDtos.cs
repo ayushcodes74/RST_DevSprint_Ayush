@@ -58,6 +58,7 @@ public class AttemptResultDto
     public int ObtainedMarks { get; set; }
     public int TotalMarks { get; set; }
     public int PassingMarks { get; set; }
+    public double Percentage { get; set; }
     public bool IsPassed { get; set; }
 }
 
@@ -78,5 +79,6 @@ public class ExamResultSummaryDto
     public int ObtainedMarks { get; set; }
     public int TotalMarks { get; set; }
     public int PassingMarks { get; set; }
+    public double Percentage { get; set; }
     public bool IsPassed { get; set; }
 }

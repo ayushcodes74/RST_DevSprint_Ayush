@@ -302,6 +302,167 @@ public class AttemptServiceTests
         Assert.Single(adminResults);
     }
 
+    [Fact]
+    public async Task StartAttempt_ThrowsBadRequest_WhenBeforeStartsAtUtc()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, startsAtUtc: DateTime.UtcNow.AddMinutes(30));
+        var service = new AttemptService(db);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task StartAttempt_ThrowsBadRequest_WhenAtOrAfterEndsAtUtc()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, endsAtUtc: DateTime.UtcNow.AddMinutes(-1));
+        var service = new AttemptService(db);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task StartAttempt_ThrowsBadRequest_WhenExaminationUnpublished()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db);
+        seed.Exam.IsPublished = false;
+        await db.SaveChangesAsync();
+
+        var service = new AttemptService(db);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task StartAttempt_UsesScheduledEndsAtUtc_WhenEarlierThanDurationDeadline()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var scheduledEnd = DateTime.UtcNow.AddMinutes(5);
+        var seed = await SeedScenarioAsync(db, durationMinutes: 120, endsAtUtc: scheduledEnd);
+        var service = new AttemptService(db);
+
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        Assert.NotNull(attempt.DeadlineUtc);
+        Assert.True(attempt.DeadlineUtc <= scheduledEnd.AddSeconds(1));
+    }
+
+    [Fact]
+    public async Task SaveAnswer_ThrowsBadRequest_WhenQuestionNotInExamination()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db);
+        var service = new AttemptService(db);
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.SaveAnswerAsync(attempt.Id, new SaveAnswerRequestDto
+            {
+                QuestionId = Guid.NewGuid(),
+                SelectedOption = McqOption.A
+            }, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task GetAttemptAndSavedAnswers_RestoreSavedState_AfterReconnection()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db);
+        var service = new AttemptService(db);
+
+        var started = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+        await service.SaveAnswerAsync(started.Id, new SaveAnswerRequestDto
+        {
+            QuestionId = seed.Q1.Id,
+            SelectedOption = McqOption.B
+        }, seed.Student1.Id);
+
+        var resumed = await service.GetActiveAttemptByExamAsync(seed.Exam.Id, seed.Student1.Id);
+        Assert.Single(resumed.SavedAnswers);
+        Assert.Equal(seed.Q1.Id, resumed.SavedAnswers[0].QuestionId);
+        Assert.Equal(McqOption.B, resumed.SavedAnswers[0].SelectedOption);
+
+        var savedList = await service.GetSavedAnswersAsync(started.Id, seed.Student1.Id);
+        Assert.Single(savedList);
+        Assert.Equal(McqOption.B, savedList[0].SelectedOption);
+    }
+
+    [Fact]
+    public async Task SubmitAttempt_AwardsZeroForUnansweredQuestions_AndComputesPercentage()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db);
+        var service = new AttemptService(db);
+
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        // Answer only Q1 correctly (5 marks); leave Q2 unanswered (0 marks)
+        await service.SaveAnswerAsync(attempt.Id, new SaveAnswerRequestDto
+        {
+            QuestionId = seed.Q1.Id,
+            SelectedOption = McqOption.B
+        }, seed.Student1.Id);
+
+        var result = await service.SubmitAttemptAsync(attempt.Id, seed.Student1.Id);
+
+        Assert.Equal(5, result.ObtainedMarks);
+        Assert.Equal(10, result.TotalMarks);
+        Assert.Equal(50.0, result.Percentage);
+        Assert.True(result.IsPassed);
+    }
+
+    [Fact]
+    public async Task FinalizeExpiredAttemptsAsync_FinalizesOverdueAttempts_WithoutDuplicates()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db);
+        var service = new AttemptService(db);
+
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+        var row = await db.ExamAttempts.FirstAsync(a => a.Id == attempt.Id);
+        row.DeadlineUtc = DateTime.UtcNow.AddSeconds(-10);
+        await db.SaveChangesAsync();
+
+        var firstSweep = await service.FinalizeExpiredAttemptsAsync();
+        var secondSweep = await service.FinalizeExpiredAttemptsAsync();
+
+        Assert.Equal(1, firstSweep);
+        Assert.Equal(0, secondSweep);
+
+        var result = await service.GetAttemptResultAsync(attempt.Id, seed.Student1.Id);
+        Assert.Equal(AttemptStatus.AutoSubmitted, result.Status);
+        Assert.Equal(0, result.ObtainedMarks);
+    }
+
     private sealed record SeedData(
         User Examiner1,
         User Examiner2,

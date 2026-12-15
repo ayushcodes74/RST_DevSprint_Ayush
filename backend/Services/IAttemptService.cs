@@ -14,4 +14,5 @@ public interface IAttemptService
     Task<AttemptResultDto> GetAttemptResultAsync(Guid attemptId, Guid studentId);
     Task<IReadOnlyList<AttemptResultDto>> GetMyResultsAsync(Guid studentId);
     Task<IReadOnlyList<ExamResultSummaryDto>> GetExaminationResultsAsync(Guid examinationId, Guid currentUserId, UserRole currentRole);
+    Task<int> FinalizeExpiredAttemptsAsync(CancellationToken cancellationToken = default);
 }

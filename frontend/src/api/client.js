@@ -1,0 +1,129 @@
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5093').replace(/\/$/, '');
+const TOKEN_STORAGE_KEY = 'examsphere_jwt';
+
+export class ApiError extends Error {
+  constructor(message, status, errors = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+export function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+async function request(path, options = {}) {
+  const token = getStoredToken();
+  const headers = {
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach the ExamSphere server. Please check your network connection and ensure the API is running.',
+      0
+    );
+  }
+
+  let payload = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && !options.skipAuthReset && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+
+    const message =
+      payload?.message ||
+      (response.status === 401
+        ? 'Your session has expired. Please sign in again.'
+        : response.status === 403
+          ? 'You do not have permission to perform this action.'
+          : `Request failed with status ${response.status}.`);
+
+    throw new ApiError(message, response.status, payload?.errors || null);
+  }
+
+  return payload;
+}
+
+export const api = {
+  login: (email, password) =>
+    request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+      skipAuthReset: true,
+    }),
+
+  getMe: () => request('/api/auth/me'),
+
+  getHealth: () => request('/api/health', { skipAuthReset: true }),
+
+  getAssignedExams: () => request('/api/examinations/assigned'),
+
+  getMyResults: () => request('/api/results/my'),
+
+  startAttempt: (examinationId) =>
+    request(`/api/examinations/${examinationId}/attempts/start`, {
+      method: 'POST',
+    }),
+
+  getAttemptByExam: (examinationId) =>
+    request(`/api/examinations/${examinationId}/attempt`),
+
+  getAttempt: (attemptId) =>
+    request(`/api/attempts/${attemptId}`),
+
+  saveAnswer: (attemptId, questionId, selectedOption) =>
+    request(`/api/attempts/${attemptId}/answers`, {
+      method: 'PUT',
+      body: JSON.stringify({ questionId, selectedOption }),
+    }),
+
+  submitAttempt: (attemptId) =>
+    request(`/api/attempts/${attemptId}/submit`, {
+      method: 'POST',
+    }),
+
+  getAttemptResult: (attemptId) =>
+    request(`/api/attempts/${attemptId}/result`),
+};

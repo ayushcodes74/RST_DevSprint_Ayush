@@ -81,6 +81,7 @@ builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<IQuestionService, QuestionService>();
 builder.Services.AddScoped<IExaminationService, ExaminationService>();
 builder.Services.AddScoped<IAttemptService, AttemptService>();
+builder.Services.AddHostedService<ExpiredAttemptFinalizerService>();
 
 // 5. Configure JWT authentication and role-based authorization.
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ExamSphere.Api";
