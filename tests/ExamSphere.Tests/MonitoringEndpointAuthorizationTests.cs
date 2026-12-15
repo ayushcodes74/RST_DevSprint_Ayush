@@ -249,6 +249,24 @@ public class MonitoringEndpointAuthorizationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 
+    [Fact]
+    public async Task CreateExaminationAndListStudents_RequireExaminerOrAdminRole()
+    {
+        var anonClient = _factory.CreateClient();
+        using var studentClient = await CreateAuthenticatedClientAsync("student1@test.local");
+        using var examinerClient = await CreateAuthenticatedClientAsync("owner@test.local");
+
+        var anonCreate = await anonClient.PostAsJsonAsync("/api/examinations", new { title = "X" });
+        var studentCreate = await studentClient.PostAsJsonAsync("/api/examinations", new { title = "X" });
+        var studentListStudents = await studentClient.GetAsync("/api/examinations/students");
+        var examinerListStudents = await examinerClient.GetAsync("/api/examinations/students");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonCreate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, studentCreate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, studentListStudents.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, examinerListStudents.StatusCode);
+    }
+
     public void Dispose()
     {
         _factory.Dispose();

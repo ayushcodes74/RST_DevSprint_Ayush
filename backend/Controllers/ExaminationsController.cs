@@ -1,4 +1,5 @@
 using ExamSphere.Api.DTOs;
+using ExamSphere.Api.DTOs.Auth;
 using ExamSphere.Api.DTOs.Examinations;
 using ExamSphere.Api.Extensions;
 using ExamSphere.Api.Models;
@@ -153,5 +154,17 @@ public class ExaminationsController : ControllerBase
     {
         var paper = await _examinationService.GetStudentExamPaperAsync(id, User.GetUserId());
         return Ok(paper);
+    }
+
+    /// <summary>
+    /// Lists active Student accounts so Examiners and Admins can assign them to examinations.
+    /// </summary>
+    [HttpGet("students")]
+    [Authorize(Roles = $"{nameof(UserRole.Admin)},{nameof(UserRole.Examiner)}")]
+    [ProducesResponseType(typeof(IReadOnlyList<UserSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<UserSummaryDto>>> GetActiveStudents()
+    {
+        var students = await _examinationService.GetActiveStudentsAsync();
+        return Ok(students);
     }
 }

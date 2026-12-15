@@ -1,4 +1,5 @@
 using ExamSphere.Api.Data;
+using ExamSphere.Api.DTOs.Auth;
 using ExamSphere.Api.DTOs.Examinations;
 using ExamSphere.Api.DTOs.Questions;
 using ExamSphere.Api.Exceptions;
@@ -383,6 +384,22 @@ public class ExaminationService : IExaminationService
             EndsAtUtc = exam.EndsAtUtc,
             Questions = questions
         };
+    }
+
+    public async Task<IReadOnlyList<UserSummaryDto>> GetActiveStudentsAsync()
+    {
+        return await _db.Users
+            .AsNoTracking()
+            .Where(u => u.IsActive && u.Role == UserRole.Student)
+            .OrderBy(u => u.FullName)
+            .Select(u => new UserSummaryDto
+            {
+                Id = u.Id,
+                FullName = u.FullName,
+                Email = u.Email,
+                Role = u.Role.ToString()
+            })
+            .ToListAsync();
     }
 
     private async Task<Examination?> LoadExaminationDetailAsync(Guid id)

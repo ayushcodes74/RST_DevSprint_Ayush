@@ -1,3 +1,4 @@
+using ExamSphere.Api.DTOs.Auth;
 using ExamSphere.Api.DTOs.Examinations;
 using ExamSphere.Api.Models;
 
@@ -15,4 +16,5 @@ public interface IExaminationService
     Task UnassignStudentAsync(Guid id, Guid studentId, Guid currentUserId, UserRole currentRole);
     Task<IReadOnlyList<ExaminationSummaryDto>> GetAssignedForStudentAsync(Guid studentId);
     Task<StudentExamPaperDto> GetStudentExamPaperAsync(Guid id, Guid studentId);
+    Task<IReadOnlyList<UserSummaryDto>> GetActiveStudentsAsync();
 }

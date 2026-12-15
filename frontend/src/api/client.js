@@ -135,11 +135,76 @@ export const api = {
 
   getSubjects: () => request('/api/subjects'),
 
-  getQuestions: () => request('/api/questions'),
+  createSubject: (data) =>
+    request('/api/subjects', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  getQuestions: (subjectId = null) =>
+    request(subjectId ? `/api/questions?subjectId=${encodeURIComponent(subjectId)}` : '/api/questions'),
+
+  createQuestion: (data) =>
+    request('/api/questions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  updateQuestion: (id, data) =>
+    request(`/api/questions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deleteQuestion: (id) =>
+    request(`/api/questions/${id}`, {
+      method: 'DELETE',
+    }),
 
   getExaminations: () => request('/api/examinations'),
 
+  getExaminationDetail: (id) => request(`/api/examinations/${id}`),
+
+  createExamination: (data) =>
+    request('/api/examinations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  updateExamination: (id, data) =>
+    request(`/api/examinations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  setExaminationPublished: (id, isPublished) =>
+    request(`/api/examinations/${id}/publish`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isPublished }),
+    }),
+
+  deleteExamination: (id) =>
+    request(`/api/examinations/${id}`, {
+      method: 'DELETE',
+    }),
+
+  getActiveStudents: () => request('/api/examinations/students'),
+
+  assignStudents: (id, studentIds) =>
+    request(`/api/examinations/${id}/assignments`, {
+      method: 'POST',
+      body: JSON.stringify({ studentIds }),
+    }),
+
+  unassignStudent: (id, studentId) =>
+    request(`/api/examinations/${id}/assignments/${studentId}`, {
+      method: 'DELETE',
+    }),
+
   getExamResults: (examinationId) => request(`/api/examinations/${examinationId}/results`),
+
+  getExamActivityLogs: (examinationId) =>
+    request(`/api/examinations/${examinationId}/activity`),
 
   getExamActivitySummary: (examinationId) =>
     request(`/api/examinations/${examinationId}/activity/summary`),
