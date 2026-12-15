@@ -1,21 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from './api/client';
+import AdminDashboardView from './components/AdminDashboardView';
 import DashboardView from './components/DashboardView';
+import ExaminerDashboardView from './components/ExaminerDashboardView';
 import ExamRunnerView from './components/ExamRunnerView';
 import InstructionsView from './components/InstructionsView';
-import LoginView from './components/LoginView';
+import LandingView from './components/LandingView';
 import ResultView from './components/ResultView';
+import RoleLoginView from './components/RoleLoginView';
 import './App.css';
 
 const ACTIVE_EXAM_KEY = 'examsphere_active_exam_id';
 
+function getDashboardPathForRole(role) {
+  if (role === 'Student') return '/student/dashboard';
+  if (role === 'Examiner') return '/examiner/dashboard';
+  if (role === 'Admin') return '/admin/dashboard';
+  return '/';
+}
+
+function normalizePath(pathname) {
+  if (!pathname || pathname === '/') return '/';
+  return pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
 export default function App() {
+  const [pathname, setPathname] = useState(() => normalizePath(window.location.pathname));
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(() => Boolean(getStoredToken()));
   const [sessionNotice, setSessionNotice] = useState('');
 
-  // view: 'dashboard' | 'instructions' | 'runner' | 'result'
-  const [view, setView] = useState('dashboard');
+  // Student workflow state: 'dashboard' | 'instructions' | 'runner' | 'result'
+  const [studentView, setStudentView] = useState('dashboard');
   const [exams, setExams] = useState([]);
   const [results, setResults] = useState([]);
   const [activeAttempts, setActiveAttempts] = useState([]);
@@ -27,27 +43,57 @@ export default function App() {
   const [currentAttempt, setCurrentAttempt] = useState(null);
   const [currentResult, setCurrentResult] = useState(null);
 
-  const handleLogout = useCallback((notice = '') => {
-    setStoredToken(null);
-    try {
-      sessionStorage.removeItem(ACTIVE_EXAM_KEY);
-    } catch {
-      // Ignore storage errors
+  const navigate = useCallback((to, { replace = false } = {}) => {
+    const target = normalizePath(to);
+    if (normalizePath(window.location.pathname) !== target) {
+      if (replace) {
+        window.history.replaceState({}, '', target);
+      } else {
+        window.history.pushState({}, '', target);
+      }
     }
-    setUser(null);
-    setExams([]);
-    setResults([]);
-    setActiveAttempts([]);
-    setSelectedExam(null);
-    setCurrentAttempt(null);
-    setCurrentResult(null);
-    setView('dashboard');
-    setSessionNotice(notice);
+    setPathname(target);
   }, []);
 
   useEffect(() => {
+    function handlePopState() {
+      setPathname(normalizePath(window.location.pathname));
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleLogout = useCallback(
+    (notice = '', redirectPath = '/') => {
+      setStoredToken(null);
+      try {
+        sessionStorage.removeItem(ACTIVE_EXAM_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      setUser(null);
+      setExams([]);
+      setResults([]);
+      setActiveAttempts([]);
+      setSelectedExam(null);
+      setCurrentAttempt(null);
+      setCurrentResult(null);
+      setStudentView('dashboard');
+      setSessionNotice(notice);
+      navigate(redirectPath, { replace: true });
+    },
+    [navigate]
+  );
+
+  useEffect(() => {
     setUnauthorizedHandler(() => {
-      handleLogout('Your session has expired or is unauthorized. Please sign in again.');
+      const current = normalizePath(window.location.pathname);
+      const loginRedirect = current.startsWith('/examiner')
+        ? '/login/examiner'
+        : current.startsWith('/admin')
+          ? '/login/admin'
+          : '/login/student';
+      handleLogout('Your session has expired or is unauthorized. Please sign in again.', loginRedirect);
     });
   }, [handleLogout]);
 
@@ -66,7 +112,7 @@ export default function App() {
     }
   }, []);
 
-  const loadDashboardData = useCallback(async () => {
+  const loadStudentDashboardData = useCallback(async () => {
     setDashboardLoading(true);
     setDashboardError('');
 
@@ -96,7 +142,6 @@ export default function App() {
       const activeList = attemptProbes.filter((a) => a && a.status === 'InProgress');
       setActiveAttempts(activeList);
 
-      // Restore active runner if page was refreshed mid-exam
       let persistedExamId = null;
       try {
         persistedExamId = sessionStorage.getItem(ACTIVE_EXAM_KEY);
@@ -108,7 +153,7 @@ export default function App() {
         const matchingActive = activeList.find((a) => a.examinationId === persistedExamId);
         if (matchingActive) {
           setCurrentAttempt(matchingActive);
-          setView('runner');
+          setStudentView('runner');
         } else {
           try {
             sessionStorage.removeItem(ACTIVE_EXAM_KEY);
@@ -139,11 +184,12 @@ export default function App() {
         if (cancelled) return;
         setUser(me);
         if (me.role === 'Student') {
-          await loadDashboardData();
+          await loadStudentDashboardData();
         }
       } catch {
         if (!cancelled) {
-          handleLogout('Your session has expired. Please sign in again.');
+          setStoredToken(null);
+          setUser(null);
         }
       } finally {
         if (!cancelled) {
@@ -156,20 +202,67 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [handleLogout, loadDashboardData]);
+  }, [loadStudentDashboardData]);
 
-  async function handleLoginSuccess(token, loggedInUser) {
-    setStoredToken(token);
+  // Enforce route guards on protected paths and redirect already-signed-in users from matching login routes
+  useEffect(() => {
+    if (authChecking) return;
+
+    if (pathname === '/student/dashboard') {
+      if (!user) {
+        setSessionNotice('Please sign in to access the Student Portal.');
+        navigate('/login/student', { replace: true });
+      } else if (user.role !== 'Student') {
+        navigate(getDashboardPathForRole(user.role), { replace: true });
+      }
+      return;
+    }
+
+    if (pathname === '/examiner/dashboard') {
+      if (!user) {
+        setSessionNotice('Please sign in to access the Examiner Portal.');
+        navigate('/login/examiner', { replace: true });
+      } else if (user.role !== 'Examiner') {
+        navigate(getDashboardPathForRole(user.role), { replace: true });
+      }
+      return;
+    }
+
+    if (pathname === '/admin/dashboard') {
+      if (!user) {
+        setSessionNotice('Please sign in to access the Admin Portal.');
+        navigate('/login/admin', { replace: true });
+      } else if (user.role !== 'Admin') {
+        navigate(getDashboardPathForRole(user.role), { replace: true });
+      }
+      return;
+    }
+
+    if (user) {
+      if (pathname === '/login/student' && user.role === 'Student') {
+        navigate('/student/dashboard', { replace: true });
+      } else if (pathname === '/login/examiner' && user.role === 'Examiner') {
+        navigate('/examiner/dashboard', { replace: true });
+      } else if (pathname === '/login/admin' && user.role === 'Admin') {
+        navigate('/admin/dashboard', { replace: true });
+      }
+    }
+  }, [authChecking, pathname, user, navigate]);
+
+  async function handleAuthenticated(verifiedUser) {
     setSessionNotice('');
-    setUser(loggedInUser);
-    if (loggedInUser.role === 'Student') {
-      await loadDashboardData();
+    setUser(verifiedUser);
+    const targetPath = getDashboardPathForRole(verifiedUser.role);
+    navigate(targetPath);
+
+    if (verifiedUser.role === 'Student') {
+      await loadStudentDashboardData();
     }
   }
 
   function handleOpenInstructions(exam) {
     setSelectedExam(exam);
-    setView('instructions');
+    setStudentView('instructions');
   }
 
   function handleAttemptReady(attempt) {
@@ -179,7 +272,7 @@ export default function App() {
       // Ignore storage errors
     }
     setCurrentAttempt(attempt);
-    setView('runner');
+    setStudentView('runner');
   }
 
   async function handleResumeExam(exam, attempt) {
@@ -205,10 +298,10 @@ export default function App() {
     }
     setCurrentAttempt(null);
     setCurrentResult(result);
-    setView('result');
+    setStudentView('result');
   }
 
-  function handleBackToDashboard() {
+  function handleBackToStudentDashboard() {
     try {
       sessionStorage.removeItem(ACTIVE_EXAM_KEY);
     } catch {
@@ -217,8 +310,8 @@ export default function App() {
     setSelectedExam(null);
     setCurrentAttempt(null);
     setCurrentResult(null);
-    setView('dashboard');
-    loadDashboardData();
+    setStudentView('dashboard');
+    loadStudentDashboardData();
   }
 
   if (authChecking) {
@@ -232,29 +325,63 @@ export default function App() {
     );
   }
 
-  if (!user) {
-    return <LoginView onLoginSuccess={handleLoginSuccess} sessionNotice={sessionNotice} />;
+  if (pathname === '/login/student') {
+    return (
+      <RoleLoginView
+        expectedRole="Student"
+        sessionNotice={sessionNotice}
+        onAuthenticated={handleAuthenticated}
+        onNavigate={(to) => {
+          setSessionNotice('');
+          navigate(to);
+        }}
+      />
+    );
   }
 
-  if (user.role !== 'Student') {
+  if (pathname === '/login/examiner') {
     return (
-      <main className="auth-shell">
-        <section className="auth-card">
-          <div className="brand-badge">ExamSphere</div>
-          <h1 className="auth-title">Student Portal Only</h1>
-          <p className="auth-subtitle">
-            You are signed in as <strong>{user.fullName}</strong> ({user.role}). This portal is
-            dedicated to Student examinations.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-full"
-            onClick={() => handleLogout('')}
-          >
-            Sign Out
-          </button>
-        </section>
-      </main>
+      <RoleLoginView
+        expectedRole="Examiner"
+        sessionNotice={sessionNotice}
+        onAuthenticated={handleAuthenticated}
+        onNavigate={(to) => {
+          setSessionNotice('');
+          navigate(to);
+        }}
+      />
+    );
+  }
+
+  if (pathname === '/login/admin') {
+    return (
+      <RoleLoginView
+        expectedRole="Admin"
+        sessionNotice={sessionNotice}
+        onAuthenticated={handleAuthenticated}
+        onNavigate={(to) => {
+          setSessionNotice('');
+          navigate(to);
+        }}
+      />
+    );
+  }
+
+  const isProtectedRoute =
+    pathname === '/student/dashboard' ||
+    pathname === '/examiner/dashboard' ||
+    pathname === '/admin/dashboard';
+
+  if (!isProtectedRoute || !user) {
+    return (
+      <LandingView
+        currentUser={user}
+        onNavigate={(to) => {
+          setSessionNotice('');
+          navigate(to);
+        }}
+        onGoToDashboard={(path) => navigate(path)}
+      />
     );
   }
 
@@ -269,13 +396,18 @@ export default function App() {
           <button
             type="button"
             className="brand-link"
-            onClick={view === 'runner' ? undefined : handleBackToDashboard}
+            onClick={
+              user.role === 'Student' && studentView === 'runner'
+                ? undefined
+                : () => navigate('/')
+            }
           >
             <span className="brand-dot" />
             ExamSphere
           </button>
 
           <div className="navbar-user">
+            <span className="status-pill status-neutral">{user.role}</span>
             <div className="user-info">
               <span className="user-name">{user.fullName}</span>
               <span className="user-role">{user.email}</span>
@@ -283,7 +415,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-small btn-secondary"
-              onClick={() => handleLogout('')}
+              onClick={() => handleLogout('', '/')}
             >
               Sign Out
             </button>
@@ -292,42 +424,54 @@ export default function App() {
       </nav>
 
       <main className="main-content">
-        {view === 'dashboard' && (
-          <DashboardView
-            exams={exams}
-            results={results}
-            activeAttempts={activeAttempts}
-            serverOffsetMs={serverOffsetMs}
-            loading={dashboardLoading}
-            error={dashboardError}
-            onRefresh={loadDashboardData}
-            onOpenInstructions={handleOpenInstructions}
-            onResumeExam={handleResumeExam}
-            onViewResult={handleResultReady}
-          />
+        {pathname === '/student/dashboard' && user.role === 'Student' && (
+          <>
+            {studentView === 'dashboard' && (
+              <DashboardView
+                exams={exams}
+                results={results}
+                activeAttempts={activeAttempts}
+                serverOffsetMs={serverOffsetMs}
+                loading={dashboardLoading}
+                error={dashboardError}
+                onRefresh={loadStudentDashboardData}
+                onOpenInstructions={handleOpenInstructions}
+                onResumeExam={handleResumeExam}
+                onViewResult={handleResultReady}
+              />
+            )}
+
+            {studentView === 'instructions' && selectedExam && (
+              <InstructionsView
+                exam={selectedExam}
+                existingAttempt={existingAttemptForSelected}
+                onBack={handleBackToStudentDashboard}
+                onAttemptReady={handleAttemptReady}
+                onResultReady={handleResultReady}
+              />
+            )}
+
+            {studentView === 'runner' && currentAttempt && (
+              <ExamRunnerView
+                initialAttempt={currentAttempt}
+                initialServerOffsetMs={serverOffsetMs}
+                onSubmitted={handleResultReady}
+                onExitToDashboard={handleBackToStudentDashboard}
+              />
+            )}
+
+            {studentView === 'result' && currentResult && (
+              <ResultView result={currentResult} onBackToDashboard={handleBackToStudentDashboard} />
+            )}
+          </>
         )}
 
-        {view === 'instructions' && selectedExam && (
-          <InstructionsView
-            exam={selectedExam}
-            existingAttempt={existingAttemptForSelected}
-            onBack={handleBackToDashboard}
-            onAttemptReady={handleAttemptReady}
-            onResultReady={handleResultReady}
-          />
+        {pathname === '/examiner/dashboard' && user.role === 'Examiner' && (
+          <ExaminerDashboardView />
         )}
 
-        {view === 'runner' && currentAttempt && (
-          <ExamRunnerView
-            initialAttempt={currentAttempt}
-            initialServerOffsetMs={serverOffsetMs}
-            onSubmitted={handleResultReady}
-            onExitToDashboard={handleBackToDashboard}
-          />
-        )}
-
-        {view === 'result' && currentResult && (
-          <ResultView result={currentResult} onBackToDashboard={handleBackToDashboard} />
+        {pathname === '/admin/dashboard' && user.role === 'Admin' && (
+          <AdminDashboardView />
         )}
       </main>
     </div>

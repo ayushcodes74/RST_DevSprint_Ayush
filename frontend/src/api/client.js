@@ -132,4 +132,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ eventType, details }),
     }),
+
+  getSubjects: () => request('/api/subjects'),
+
+  getQuestions: () => request('/api/questions'),
+
+  getExaminations: () => request('/api/examinations'),
+
+  getExamResults: (examinationId) => request(`/api/examinations/${examinationId}/results`),
+
+  getExamActivitySummary: (examinationId) =>
+    request(`/api/examinations/${examinationId}/activity/summary`),
+
+  getAdminCheck: () => request('/api/auth/admin-check'),
 };
