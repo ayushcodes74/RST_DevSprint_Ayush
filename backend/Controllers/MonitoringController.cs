@@ -24,6 +24,7 @@ public class MonitoringController : ControllerBase
     /// </summary>
     [HttpPost("api/attempts/{attemptId:guid}/activity")]
     [Authorize(Roles = nameof(UserRole.Student))]
+    [RequestSizeLimit(4096)]
     [ProducesResponseType(typeof(ActivityLogResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]

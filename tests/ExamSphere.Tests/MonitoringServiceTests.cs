@@ -212,6 +212,112 @@ public class MonitoringServiceTests
         Assert.Equal(1, summary.Students[0].EventCounts[ActivityEventType.CopyAttempt]);
     }
 
+    [Fact]
+    public async Task LogEventAsync_ThrowsNotFound_WhenAttemptDoesNotExist()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var service = new MonitoringService(db);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            service.LogEventAsync(Guid.NewGuid(), new LogActivityEventRequestDto
+            {
+                EventType = ActivityEventType.TabHidden
+            }, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task LogEventAsync_ThrowsBadRequest_WhenDeadlinePassed()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var attempt = await db.ExamAttempts.FirstAsync(a => a.Id == seed.AttemptId);
+        attempt.DeadlineUtc = DateTime.UtcNow.AddSeconds(-5);
+        await db.SaveChangesAsync();
+
+        var service = new MonitoringService(db);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.LogEventAsync(seed.AttemptId, new LogActivityEventRequestDto
+            {
+                EventType = ActivityEventType.TabHidden
+            }, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task LogEventAsync_ThrowsBadRequest_WhenEventTypeIsUndefined()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var service = new MonitoringService(db);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.LogEventAsync(seed.AttemptId, new LogActivityEventRequestDto
+            {
+                EventType = (ActivityEventType)999
+            }, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task LogEventAsync_SanitizesControlCharactersInDetails()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var service = new MonitoringService(db);
+
+        var logged = await service.LogEventAsync(seed.AttemptId, new LogActivityEventRequestDto
+        {
+            EventType = ActivityEventType.PasteAttempt,
+            Details = "line1\r\nline2\t\0end"
+        }, seed.Student1.Id);
+
+        Assert.Equal("line1line2end", logged.Details);
+    }
+
+    [Fact]
+    public async Task LogEventAsync_ThrowsTooManyRequests_WhenPerAttemptLimitExceeded()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+
+        var oldTimestamp = DateTime.UtcNow.AddMinutes(-10);
+        for (var i = 0; i < 200; i++)
+        {
+            db.ExamActivityLogs.Add(new ExamActivityLog
+            {
+                ExamAttemptId = seed.AttemptId,
+                ExaminationId = seed.Exam.Id,
+                StudentId = seed.Student1.Id,
+                EventType = ActivityEventType.WindowBlur,
+                OccurredAtUtc = oldTimestamp
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var service = new MonitoringService(db);
+
+        await Assert.ThrowsAsync<TooManyRequestsException>(() =>
+            service.LogEventAsync(seed.AttemptId, new LogActivityEventRequestDto
+            {
+                EventType = ActivityEventType.TabHidden
+            }, seed.Student1.Id));
+    }
+
     private sealed record SeedData(
         User Examiner1,
         User Examiner2,

@@ -23,8 +23,15 @@ public class MonitoringService : IMonitoringService
         LogActivityEventRequestDto request,
         Guid studentId)
     {
+        if (!Enum.IsDefined(request.EventType))
+        {
+            throw new BadRequestException("Invalid browser activity event type.");
+        }
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
         var attempt = await _db.ExamAttempts
-            .AsNoTracking()
+            .Include(a => a.Examination)
             .FirstOrDefaultAsync(a => a.Id == attemptId)
             ?? throw new NotFoundException($"Attempt '{attemptId}' was not found.");
 
@@ -38,8 +45,14 @@ public class MonitoringService : IMonitoringService
             throw new BadRequestException("Browser activity can only be logged for an active InProgress attempt.");
         }
 
+        if (!attempt.Examination.IsPublished)
+        {
+            throw new BadRequestException("This examination is not published.");
+        }
+
         var now = DateTime.UtcNow;
-        if (attempt.DeadlineUtc.HasValue && now >= attempt.DeadlineUtc.Value)
+        if ((attempt.DeadlineUtc.HasValue && now >= attempt.DeadlineUtc.Value) ||
+            (attempt.Examination.EndsAtUtc.HasValue && now >= attempt.Examination.EndsAtUtc.Value))
         {
             throw new BadRequestException("The attempt deadline has passed.");
         }
@@ -52,14 +65,17 @@ public class MonitoringService : IMonitoringService
                             && al.EventType == request.EventType
                             && al.OccurredAtUtc >= cooldownCutoff);
 
+        var sanitizedDetails = SanitizeDetails(request.Details);
+
         if (recentDuplicate)
         {
+            await transaction.CommitAsync();
             return new ActivityLogResponseDto
             {
                 Id = null,
                 ExamAttemptId = attemptId,
                 EventType = request.EventType,
-                Details = NormalizeDetails(request.Details),
+                Details = sanitizedDetails,
                 OccurredAtUtc = now,
                 Suppressed = true
             };
@@ -81,12 +97,13 @@ public class MonitoringService : IMonitoringService
             ExaminationId = attempt.ExaminationId,
             StudentId = studentId,
             EventType = request.EventType,
-            Details = NormalizeDetails(request.Details),
+            Details = sanitizedDetails,
             OccurredAtUtc = now
         };
 
         _db.ExamActivityLogs.Add(entry);
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return new ActivityLogResponseDto
         {
@@ -184,14 +201,22 @@ public class MonitoringService : IMonitoringService
         }
     }
 
-    private static string? NormalizeDetails(string? details)
+    /// <summary>
+    /// Strips control characters (preventing log injection) and enforces max length on untrusted details.
+    /// </summary>
+    private static string? SanitizeDetails(string? details)
     {
         if (string.IsNullOrWhiteSpace(details))
         {
             return null;
         }
 
-        var trimmed = details.Trim();
-        return trimmed.Length <= 250 ? trimmed : trimmed[..250];
+        var cleaned = new string(details.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (cleaned.Length == 0)
+        {
+            return null;
+        }
+
+        return cleaned.Length <= 250 ? cleaned : cleaned[..250];
     }
 }
