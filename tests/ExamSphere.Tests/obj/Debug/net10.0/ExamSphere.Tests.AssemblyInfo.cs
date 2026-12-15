@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ExamSphere.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+80422cd6d0e211c54a7ab4cb65ef01b8544631a1")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8621b11cd27570629c4883da3d002b2cfeb64916")]
 [assembly: System.Reflection.AssemblyProductAttribute("ExamSphere.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ExamSphere.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

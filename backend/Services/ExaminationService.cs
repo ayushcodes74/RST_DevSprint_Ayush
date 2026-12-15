@@ -169,15 +169,36 @@ public class ExaminationService : IExaminationService
         exam.EndsAtUtc = request.EndsAtUtc;
         exam.IsPublished = request.IsPublished;
 
-        _db.ExamQuestions.RemoveRange(exam.ExamQuestions);
+        var existingByQuestionId = exam.ExamQuestions.ToDictionary(eq => eq.QuestionId);
+        var desiredQuestionIds = orderedQuestions.Select(q => q.Id).ToHashSet();
+
+        var toRemove = exam.ExamQuestions
+            .Where(eq => !desiredQuestionIds.Contains(eq.QuestionId))
+            .ToList();
+
+        if (toRemove.Count > 0)
+        {
+            _db.ExamQuestions.RemoveRange(toRemove);
+        }
+
         for (var i = 0; i < orderedQuestions.Count; i++)
         {
-            exam.ExamQuestions.Add(new ExamQuestion
+            var questionId = orderedQuestions[i].Id;
+            var order = i + 1;
+
+            if (existingByQuestionId.TryGetValue(questionId, out var existing))
             {
-                ExaminationId = exam.Id,
-                QuestionId = orderedQuestions[i].Id,
-                QuestionOrder = i + 1
-            });
+                existing.QuestionOrder = order;
+            }
+            else
+            {
+                _db.ExamQuestions.Add(new ExamQuestion
+                {
+                    ExaminationId = exam.Id,
+                    QuestionId = questionId,
+                    QuestionOrder = order
+                });
+            }
         }
 
         await _db.SaveChangesAsync();
