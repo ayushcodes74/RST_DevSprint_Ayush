@@ -153,6 +153,17 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  updateSubject: (id, data) =>
+    request(`/api/subjects/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deleteSubject: (id) =>
+    request(`/api/subjects/${id}`, {
+      method: 'DELETE',
+    }),
+
   getQuestions: (subjectId = null) =>
     request(subjectId ? `/api/questions?subjectId=${encodeURIComponent(subjectId)}` : '/api/questions'),
 
@@ -260,4 +271,32 @@ export const api = {
     request(`/api/examinations/${examinationId}/activity/summary`),
 
   getAdminCheck: () => request('/api/auth/admin-check'),
+
+  getUsers: (role = null, isActive = null) => {
+    const params = new URLSearchParams();
+    if (role) params.set('role', role);
+    if (isActive !== null && isActive !== undefined && isActive !== '') {
+      params.set('isActive', String(isActive));
+    }
+    const qs = params.toString();
+    return request(`/api/users${qs ? `?${qs}` : ''}`);
+  },
+
+  createUser: (data) =>
+    request('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  updateUser: (id, data) =>
+    request(`/api/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  setUserStatus: (id, isActive) =>
+    request(`/api/users/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
 };

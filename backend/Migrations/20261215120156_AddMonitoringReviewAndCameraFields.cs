@@ -36,7 +36,7 @@ namespace ExamSphere.Api.Migrations
                 type: "character varying(25)",
                 maxLength: 25,
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "Unreviewed");
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "ReviewedAtUtc",

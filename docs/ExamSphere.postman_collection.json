@@ -1,0 +1,1155 @@
+{
+  "info": {
+    "_postman_id": "a7f3c8d2-5b1e-4c9a-8e2f-91c4d7b2e101",
+    "name": "ExamSphere API",
+    "description": "Postman Collection (v2.1) for the ExamSphere Online Examination & Monitoring System.\n\nSafe Auth Workflow:\n1. Set local-only demo passwords in collection variables (or use your local dotnet user-secrets).\n2. Run 'Dev: Seed Demo Users' (Development only) if needed.\n3. Run 'Login as Admin', 'Login as Examiner', or 'Login as Student' — the test script automatically stores the returned JWT in the `token` collection variable.\n4. All authenticated requests inherit Bearer {{token}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5093", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "adminEmail", "value": "admin@examsphere.local", "type": "string" },
+    { "key": "adminPassword", "value": "<SET_LOCAL_ADMIN_PASSWORD>", "type": "string" },
+    { "key": "examinerEmail", "value": "examiner@examsphere.local", "type": "string" },
+    { "key": "examinerPassword", "value": "<SET_LOCAL_EXAMINER_PASSWORD>", "type": "string" },
+    { "key": "studentEmail", "value": "student@examsphere.local", "type": "string" },
+    { "key": "studentPassword", "value": "<SET_LOCAL_STUDENT_PASSWORD>", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
+    { "key": "subjectId", "value": "", "type": "string" },
+    { "key": "questionId", "value": "", "type": "string" },
+    { "key": "examinationId", "value": "", "type": "string" },
+    { "key": "studentId", "value": "", "type": "string" },
+    { "key": "attemptId", "value": "", "type": "string" },
+    { "key": "activityLogId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "description": "Health check, authentication, role verification, development seeding, and negative auth test cases.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          }
+        },
+        {
+          "name": "[DEV ONLY] Seed Demo Users",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dev/seed-users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dev", "seed-users"]
+            },
+            "description": "DEVELOPMENT-ONLY (non-destructive, skips existing users). Seeds demo Admin, Examiner, and Student accounts from DemoUsers:*Password configuration. Returns 404 outside Development. Do not use in production workflows."
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('token', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Login as Examiner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('token', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{examinerEmail}}\",\n  \"password\": \"{{examinerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Login as Student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('token', data.token);",
+                  "    if (data.user && data.user.id) {",
+                  "        pm.collectionVariables.set('studentId', data.user.id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Get Current User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "Admin Role Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/admin-check",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "admin-check"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Login - Invalid Input (400)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Login - Invalid Credentials (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"WrongPassword123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Unauthorized Access - Me Without Token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Wrong Role - Admin Check as Student/Examiner (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/admin-check",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "admin-check"]
+            },
+            "description": "Log in as Student or Examiner first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users / Admin",
+      "description": "Admin-only user management endpoints (/api/users).",
+      "item": [
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?role=Student&isActive=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "role", "value": "Student" },
+                { "key": "isActive", "value": "true" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('userId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Sample Student\",\n  \"email\": \"sample.student@examsphere.local\",\n  \"password\": \"<SET_TEMP_PASSWORD>\",\n  \"role\": \"Student\",\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"]
+            }
+          }
+        },
+        {
+          "name": "Update User",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Sample Student Updated\",\n  \"email\": \"sample.student@examsphere.local\",\n  \"role\": \"Student\",\n  \"password\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
+            }
+          }
+        },
+        {
+          "name": "Update User Active Status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] List Users as Non-Admin (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"]
+            },
+            "description": "Log in as Examiner or Student first. Expects 403 Forbidden."
+          }
+        },
+        {
+          "name": "[Negative] Create User - Invalid Input (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"\",\n  \"email\": \"invalid-email\",\n  \"password\": \"123\",\n  \"role\": \"Student\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Subjects",
+      "description": "Subject catalog endpoints (/api/subjects).",
+      "item": [
+        {
+          "name": "List Subjects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects"]
+            }
+          }
+        },
+        {
+          "name": "Get Subject by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects/{{subjectId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects", "{{subjectId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create Subject",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('subjectId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Computer Networks\",\n  \"code\": \"CS301\",\n  \"description\": \"Core networking concepts and protocols.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects"]
+            }
+          }
+        },
+        {
+          "name": "Update Subject",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Computer Networks & Security\",\n  \"code\": \"CS301\",\n  \"description\": \"Updated subject description.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects/{{subjectId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects", "{{subjectId}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Subject",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects/{{subjectId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects", "{{subjectId}}"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Create Subject as Student (403)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Unauthorized Subject\",\n  \"code\": \"UNAUTH101\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/subjects",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "subjects"]
+            },
+            "description": "Log in as Student first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Questions",
+      "description": "MCQ Question bank endpoints (/api/questions).",
+      "item": [
+        {
+          "name": "List Questions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions?subjectId={{subjectId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions"],
+              "query": [{ "key": "subjectId", "value": "{{subjectId}}" }]
+            }
+          }
+        },
+        {
+          "name": "Get Question by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/{{questionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "{{questionId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create MCQ Question",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('questionId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"prompt\": \"Which protocol operates at the Transport layer of the OSI model?\",\n  \"optionA\": \"HTTP\",\n  \"optionB\": \"TCP\",\n  \"optionC\": \"IP\",\n  \"optionD\": \"ARP\",\n  \"correctOption\": \"B\",\n  \"marks\": 5,\n  \"difficulty\": \"Medium\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions"]
+            }
+          }
+        },
+        {
+          "name": "Update MCQ Question",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"prompt\": \"Which protocol provides reliable, connection-oriented transport?\",\n  \"optionA\": \"UDP\",\n  \"optionB\": \"TCP\",\n  \"optionC\": \"ICMP\",\n  \"optionD\": \"ARP\",\n  \"correctOption\": \"B\",\n  \"marks\": 5,\n  \"difficulty\": \"Easy\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/{{questionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "{{questionId}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete MCQ Question",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/{{questionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "{{questionId}}"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Create Question - Invalid Input (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"prompt\": \"\",\n  \"optionA\": \"A\",\n  \"optionB\": \"B\",\n  \"optionC\": \"C\",\n  \"optionD\": \"D\",\n  \"correctOption\": \"B\",\n  \"marks\": 0,\n  \"difficulty\": \"Medium\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] List Questions as Student (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions"]
+            },
+            "description": "Log in as Student first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Examinations",
+      "description": "Examination management, student assignment, publishing, and student paper endpoints (/api/examinations).",
+      "item": [
+        {
+          "name": "List Examinations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations"]
+            }
+          }
+        },
+        {
+          "name": "Get Examination by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create Examination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('examinationId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Midterm Quiz - Computer Networks\",\n  \"description\": \"Covers OSI layers and transport protocols.\",\n  \"subjectId\": \"{{subjectId}}\",\n  \"questionIds\": [\"{{questionId}}\"],\n  \"passingMarks\": 3,\n  \"durationMinutes\": 30,\n  \"isPublished\": false,\n  \"requireCameraMonitoring\": false,\n  \"assignedStudentIds\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations"]
+            }
+          }
+        },
+        {
+          "name": "Update Examination",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Midterm Quiz - Computer Networks (Updated)\",\n  \"description\": \"Updated description.\",\n  \"subjectId\": \"{{subjectId}}\",\n  \"questionIds\": [\"{{questionId}}\"],\n  \"passingMarks\": 3,\n  \"durationMinutes\": 45,\n  \"isPublished\": false,\n  \"requireCameraMonitoring\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}"]
+            }
+          }
+        },
+        {
+          "name": "Publish Examination",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isPublished\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "publish"]
+            }
+          }
+        },
+        {
+          "name": "List Active Students",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/students",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "students"]
+            }
+          }
+        },
+        {
+          "name": "Assign Students to Examination",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentIds\": [\"{{studentId}}\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/assignments",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "assignments"]
+            }
+          }
+        },
+        {
+          "name": "Unassign Student from Examination",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/assignments/{{studentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "assignments", "{{studentId}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Examination",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}"]
+            }
+          }
+        },
+        {
+          "name": "Student: List Assigned Examinations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/assigned",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "assigned"]
+            }
+          }
+        },
+        {
+          "name": "Student: Get Exam Paper (No CorrectOption)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/paper",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "paper"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Create Examination - Mismatched TotalMarks (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Invalid Marks Exam\",\n  \"subjectId\": \"{{subjectId}}\",\n  \"questionIds\": [\"{{questionId}}\"],\n  \"totalMarks\": 999,\n  \"passingMarks\": 1,\n  \"isPublished\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Assigned Exams as Examiner (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/assigned",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "assigned"]
+            },
+            "description": "Log in as Examiner or Admin first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Attempts and Answers",
+      "description": "Student exam attempt lifecycle, answer autosave, submission, and negative cases.",
+      "item": [
+        {
+          "name": "Start Exam Attempt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('attemptId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/attempts/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "attempts", "start"]
+            }
+          }
+        },
+        {
+          "name": "Get Attempt by Examination",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/attempt",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "attempt"]
+            }
+          }
+        },
+        {
+          "name": "Get Attempt by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}"]
+            }
+          }
+        },
+        {
+          "name": "Save / Update Answer",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questionId\": \"{{questionId}}\",\n  \"selectedOption\": \"B\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/answers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "answers"]
+            }
+          }
+        },
+        {
+          "name": "Get Saved Answers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/answers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "answers"]
+            }
+          }
+        },
+        {
+          "name": "Submit Attempt",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/submit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "submit"]
+            }
+          }
+        },
+        {
+          "name": "Submit Attempt Again (Idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/submit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "submit"]
+            },
+            "description": "Submitting an already-submitted attempt returns 200 OK with the finalized result without re-scoring."
+          }
+        },
+        {
+          "name": "Get Attempt Result",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/result",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "result"]
+            }
+          }
+        },
+        {
+          "name": "[DEV ONLY - DESTRUCTIVE] Reset Demo Student Attempt",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"examinationId\": \"{{examinationId}}\",\n  \"studentEmail\": \"{{studentEmail}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/dev/reset-student-attempt",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dev", "reset-student-attempt"]
+            },
+            "description": "DEVELOPMENT-ONLY & DESTRUCTIVE: Permanently deletes ExamAttempt records (and cascades answers/logs) and resets ExamAssignment status to Assigned for the target student. Do NOT run in normal exam workflows. Returns 404 outside Development."
+          }
+        },
+        {
+          "name": "[Negative] Start Attempt Outside Time Window (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/attempts/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "attempts", "start"]
+            },
+            "description": "Set examinationId to an exam whose StartsAtUtc is in the future or EndsAtUtc is in the past. Expects 400 Bad Request."
+          }
+        },
+        {
+          "name": "[Negative] Start Duplicate Attempt (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/attempts/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "attempts", "start"]
+            },
+            "description": "Call after an attempt already exists for the student and exam. Expects 409 Conflict."
+          }
+        },
+        {
+          "name": "[Negative] Start Attempt as Examiner (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/attempts/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "attempts", "start"]
+            },
+            "description": "Log in as Examiner or Admin first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Results",
+      "description": "Finalized student and examination results.",
+      "item": [
+        {
+          "name": "Student: Get My Results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/results/my",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "results", "my"]
+            }
+          }
+        },
+        {
+          "name": "Examiner/Admin: Get Examination Results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/results",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "results"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Get Examination Results as Student (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/results",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "results"]
+            },
+            "description": "Log in as Student first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Monitoring",
+      "description": "Browser & webcam activity logging, batch ingestion, review, priority summary, and CSV export.",
+      "item": [
+        {
+          "name": "Student: Log Activity Event",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    if (data.id) {",
+                  "        pm.collectionVariables.set('activityLogId', data.id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"TabHidden\",\n  \"durationSeconds\": 5,\n  \"details\": \"Browser tab lost visibility.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/activity",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "activity"]
+            }
+          }
+        },
+        {
+          "name": "Student: Log Activity Batch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"eventType\": \"WindowBlur\",\n      \"details\": \"Window lost focus.\"\n    },\n    {\n      \"eventType\": \"FullscreenExit\",\n      \"details\": \"Student exited fullscreen.\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/activity/batch",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "activity", "batch"]
+            }
+          }
+        },
+        {
+          "name": "Examiner/Admin: Get Examination Activity Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/activity?page=1&pageSize=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "activity"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "50" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Examiner/Admin: Get Activity Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/activity/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "activity", "summary"]
+            }
+          }
+        },
+        {
+          "name": "Examiner/Admin: Review Activity Log",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newStatus\": \"Reviewed\",\n  \"notes\": \"Verified during post-exam review.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/activity/{{activityLogId}}/review",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "activity", "{{activityLogId}}", "review"]
+            }
+          }
+        },
+        {
+          "name": "Examiner/Admin: Export Activity CSV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/activity/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "activity", "export"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Log Activity - Invalid EventType (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"UnknownEvent\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/activity",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "activity"]
+            }
+          }
+        },
+        {
+          "name": "[Negative] Get Activity Logs as Student (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/examinations/{{examinationId}}/activity",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "examinations", "{{examinationId}}", "activity"]
+            },
+            "description": "Log in as Student first. Expects 403 Forbidden."
+          }
+        }
+      ]
+    }
+  ]
+}

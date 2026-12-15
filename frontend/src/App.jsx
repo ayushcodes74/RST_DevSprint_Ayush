@@ -471,7 +471,7 @@ export default function App() {
         )}
 
         {pathname === '/admin/dashboard' && user.role === 'Admin' && (
-          <AdminDashboardView />
+          <AdminDashboardView currentUser={user} />
         )}
       </main>
     </div>

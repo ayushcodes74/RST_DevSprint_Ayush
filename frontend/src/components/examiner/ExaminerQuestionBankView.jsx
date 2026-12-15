@@ -13,6 +13,14 @@ export default function ExaminerQuestionBankView({
   const [subjectDesc, setSubjectDesc] = useState('');
   const [subjectSaving, setSubjectSaving] = useState(false);
 
+  const [editingSubjectId, setEditingSubjectId] = useState(null);
+  const [editSubjectName, setEditSubjectName] = useState('');
+  const [editSubjectCode, setEditSubjectCode] = useState('');
+  const [editSubjectDesc, setEditSubjectDesc] = useState('');
+  const [savingSubjectId, setSavingSubjectId] = useState(null);
+  const [deletingSubjectId, setDeletingSubjectId] = useState(null);
+
+  const [editingQuestionId, setEditingQuestionId] = useState(null);
   const [subjectId, setSubjectId] = useState(() => subjects[0]?.id || '');
   const [prompt, setPrompt] = useState('');
   const [optionA, setOptionA] = useState('');
@@ -44,6 +52,11 @@ export default function ExaminerQuestionBankView({
       return;
     }
 
+    if (subjectName.trim().length > 100 || subjectCode.trim().length > 30) {
+      setError('Subject name must be at most 100 characters and code at most 30 characters.');
+      return;
+    }
+
     setSubjectSaving(true);
     try {
       const created = await api.createSubject({
@@ -65,7 +78,113 @@ export default function ExaminerQuestionBankView({
     }
   }
 
-  async function handleCreateQuestion(e) {
+  function startEditSubject(subject) {
+    setError('');
+    setSuccess('');
+    setEditingSubjectId(subject.id);
+    setEditSubjectName(subject.name);
+    setEditSubjectCode(subject.code);
+    setEditSubjectDesc(subject.description || '');
+  }
+
+  function cancelEditSubject() {
+    setEditingSubjectId(null);
+    setEditSubjectName('');
+    setEditSubjectCode('');
+    setEditSubjectDesc('');
+  }
+
+  async function handleSaveSubjectEdit(id) {
+    setError('');
+    setSuccess('');
+
+    if (!editSubjectName.trim() || !editSubjectCode.trim()) {
+      setError('Subject name and code are required.');
+      return;
+    }
+
+    if (editSubjectName.trim().length > 100 || editSubjectCode.trim().length > 30) {
+      setError('Subject name must be at most 100 characters and code at most 30 characters.');
+      return;
+    }
+
+    setSavingSubjectId(id);
+    try {
+      const updated = await api.updateSubject(id, {
+        name: editSubjectName.trim(),
+        code: editSubjectCode.trim(),
+        description: editSubjectDesc.trim() || null,
+      });
+      cancelEditSubject();
+      setSuccess(`Subject "${updated.name}" (${updated.code}) updated.`);
+      await onDataChanged();
+    } catch (err) {
+      setError(err.message || 'Failed to update subject.');
+    } finally {
+      setSavingSubjectId(null);
+    }
+  }
+
+  async function handleDeleteSubject(subject) {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Delete subject "${subject.name}" (${subject.code})?`)
+    ) {
+      return;
+    }
+
+    setError('');
+    setSuccess('');
+    setDeletingSubjectId(subject.id);
+    try {
+      await api.deleteSubject(subject.id);
+      if (editingSubjectId === subject.id) {
+        cancelEditSubject();
+      }
+      if (filterSubjectId === subject.id) {
+        setFilterSubjectId('');
+      }
+      if (subjectId === subject.id) {
+        const remaining = subjects.find((s) => s.id !== subject.id);
+        setSubjectId(remaining?.id || '');
+      }
+      setSuccess(`Subject "${subject.name}" (${subject.code}) deleted.`);
+      await onDataChanged();
+    } catch (err) {
+      setError(err.message || 'Unable to delete subject.');
+    } finally {
+      setDeletingSubjectId(null);
+    }
+  }
+
+  function resetQuestionForm() {
+    setEditingQuestionId(null);
+    setPrompt('');
+    setOptionA('');
+    setOptionB('');
+    setOptionC('');
+    setOptionD('');
+    setCorrectOption('A');
+    setMarks(5);
+    setDifficulty('Medium');
+  }
+
+  function startEditQuestion(question) {
+    setError('');
+    setSuccess('');
+    setEditingQuestionId(question.id);
+    setSubjectId(question.subjectId);
+    setPrompt(question.prompt);
+    setOptionA(question.optionA);
+    setOptionB(question.optionB);
+    setOptionC(question.optionC);
+    setOptionD(question.optionD);
+    setCorrectOption(question.correctOption);
+    setMarks(question.marks);
+    setDifficulty(question.difficulty);
+  }
+
+  async function handleSaveQuestion(e) {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -86,37 +205,50 @@ export default function ExaminerQuestionBankView({
       return;
     }
 
+    if (!['A', 'B', 'C', 'D'].includes(correctOption)) {
+      setError('Correct answer must be one of Option A, B, C, or D.');
+      return;
+    }
+
     const numericMarks = Number(marks);
     if (!Number.isInteger(numericMarks) || numericMarks < 1 || numericMarks > 100) {
       setError('Marks must be a whole number between 1 and 100.');
       return;
     }
 
+    if (!['Easy', 'Medium', 'Hard'].includes(difficulty)) {
+      setError('Difficulty must be Easy, Medium, or Hard.');
+      return;
+    }
+
+    const payload = {
+      subjectId: effectiveSubjectId,
+      prompt: prompt.trim(),
+      optionA: optionA.trim(),
+      optionB: optionB.trim(),
+      optionC: optionC.trim(),
+      optionD: optionD.trim(),
+      correctOption,
+      marks: numericMarks,
+      difficulty,
+    };
+
     setSaving(true);
     try {
-      await api.createQuestion({
-        subjectId: effectiveSubjectId,
-        prompt: prompt.trim(),
-        optionA: optionA.trim(),
-        optionB: optionB.trim(),
-        optionC: optionC.trim(),
-        optionD: optionD.trim(),
-        correctOption,
-        marks: numericMarks,
-        difficulty,
-      });
-      setPrompt('');
-      setOptionA('');
-      setOptionB('');
-      setOptionC('');
-      setOptionD('');
-      setCorrectOption('A');
-      setMarks(5);
-      setDifficulty('Medium');
-      setSuccess('Question added to your question bank.');
+      if (editingQuestionId) {
+        await api.updateQuestion(editingQuestionId, payload);
+        resetQuestionForm();
+        setSuccess('Question updated.');
+      } else {
+        await api.createQuestion(payload);
+        resetQuestionForm();
+        setSuccess('Question added to your question bank.');
+      }
       await onDataChanged();
     } catch (err) {
-      setError(err.message || 'Failed to create question.');
+      setError(
+        err.message || (editingQuestionId ? 'Failed to update question.' : 'Failed to create question.')
+      );
     } finally {
       setSaving(false);
     }
@@ -128,6 +260,9 @@ export default function ExaminerQuestionBankView({
     setDeletingId(id);
     try {
       await api.deleteQuestion(id);
+      if (editingQuestionId === id) {
+        resetQuestionForm();
+      }
       setSuccess('Question deleted.');
       await onDataChanged();
     } catch (err) {
@@ -212,8 +347,125 @@ export default function ExaminerQuestionBankView({
         </form>
       )}
 
-      <form className="card form-section" onSubmit={handleCreateQuestion}>
-        <h2 className="panel-heading">Add MCQ Question</h2>
+      <div className="card">
+        <div className="section-header" style={{ marginBottom: '1rem' }}>
+          <h2 className="panel-heading" style={{ margin: 0 }}>
+            Subjects ({subjects.length})
+          </h2>
+        </div>
+
+        {subjects.length === 0 ? (
+          <p className="page-subtitle">No subjects created yet. Click &ldquo;+ New Subject&rdquo; above to add one.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Code</th>
+                  <th>Description</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subjects.map((s) => {
+                  const isEditingThis = editingSubjectId === s.id;
+                  const isBusy = savingSubjectId === s.id || deletingSubjectId === s.id;
+
+                  if (isEditingThis) {
+                    return (
+                      <tr key={s.id}>
+                        <td>
+                          <input
+                            aria-label="Edit subject name"
+                            value={editSubjectName}
+                            onChange={(e) => setEditSubjectName(e.target.value)}
+                            disabled={isBusy}
+                            required
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label="Edit subject code"
+                            value={editSubjectCode}
+                            onChange={(e) => setEditSubjectCode(e.target.value)}
+                            disabled={isBusy}
+                            required
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label="Edit subject description"
+                            value={editSubjectDesc}
+                            onChange={(e) => setEditSubjectDesc(e.target.value)}
+                            placeholder="Optional description"
+                            disabled={isBusy}
+                          />
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              type="button"
+                              className="btn btn-small btn-primary"
+                              onClick={() => handleSaveSubjectEdit(s.id)}
+                              disabled={isBusy}
+                            >
+                              {savingSubjectId === s.id ? 'Saving...' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-small btn-secondary"
+                              onClick={cancelEditSubject}
+                              disabled={isBusy}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return (
+                    <tr key={s.id}>
+                      <td>{s.name}</td>
+                      <td>
+                        <span className="subject-pill">{s.code}</span>
+                      </td>
+                      <td>{s.description || '—'}</td>
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn btn-small btn-secondary"
+                            onClick={() => startEditSubject(s)}
+                            disabled={isBusy}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small btn-secondary"
+                            onClick={() => handleDeleteSubject(s)}
+                            disabled={isBusy}
+                          >
+                            {deletingSubjectId === s.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <form className="card form-section" onSubmit={handleSaveQuestion}>
+        <h2 className="panel-heading">
+          {editingQuestionId ? 'Edit MCQ Question' : 'Add MCQ Question'}
+        </h2>
 
         <div className="form-grid">
           <div className="field">
@@ -343,8 +595,22 @@ export default function ExaminerQuestionBankView({
             className="btn btn-primary"
             disabled={saving || subjects.length === 0}
           >
-            {saving ? 'Saving Question...' : 'Add Question'}
+            {saving
+              ? 'Saving Question...'
+              : editingQuestionId
+                ? 'Save Changes'
+                : 'Add Question'}
           </button>
+          {editingQuestionId && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={resetQuestionForm}
+              disabled={saving}
+            >
+              Cancel Edit
+            </button>
+          )}
         </div>
       </form>
 
@@ -394,14 +660,24 @@ export default function ExaminerQuestionBankView({
                       <span className="status-pill status-info">Option {q.correctOption}</span>
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-small btn-secondary"
-                        onClick={() => handleDeleteQuestion(q.id)}
-                        disabled={deletingId === q.id}
-                      >
-                        {deletingId === q.id ? 'Deleting...' : 'Delete'}
-                      </button>
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="btn btn-small btn-secondary"
+                          onClick={() => startEditQuestion(q)}
+                          disabled={deletingId === q.id || saving}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-small btn-secondary"
+                          onClick={() => handleDeleteQuestion(q.id)}
+                          disabled={deletingId === q.id}
+                        >
+                          {deletingId === q.id ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
