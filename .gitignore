@@ -1,0 +1,23 @@
+# .NET build artifacts
+backend/bin/
+backend/obj/
+*.user
+*.suo
+
+# Local configuration & secrets (never commit real secrets)
+backend/appsettings.Local.json
+.env
+frontend/.env
+frontend/.env.local
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDEs & OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
