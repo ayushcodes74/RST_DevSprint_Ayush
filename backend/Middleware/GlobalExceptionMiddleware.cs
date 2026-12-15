@@ -1,11 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using ExamSphere.Api.DTOs;
+using ExamSphere.Api.Exceptions;
 
 namespace ExamSphere.Api.Middleware;
 
 /// <summary>
-/// Catches unhandled exceptions across the HTTP pipeline and returns a consistent JSON error response.
+/// Catches domain and unhandled exceptions across the HTTP pipeline and returns a consistent JSON error response.
 /// </summary>
 public class GlobalExceptionMiddleware
 {
@@ -29,27 +30,39 @@ public class GlobalExceptionMiddleware
         {
             await _next(context);
         }
+        catch (AppException ex)
+        {
+            await WriteErrorAsync(context, ex.StatusCode, ex.Message, null);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception while processing {Method} {Path}",
                 context.Request.Method,
                 context.Request.Path);
 
-            await HandleExceptionAsync(context, ex);
+            var detail = _environment.IsDevelopment() ? ex.Message : null;
+            await WriteErrorAsync(
+                context,
+                (int)HttpStatusCode.InternalServerError,
+                "An unexpected error occurred.",
+                detail);
         }
     }
 
-    private async Task HandleExceptionAsync(HttpContext context, Exception exception)
+    private static async Task WriteErrorAsync(
+        HttpContext context,
+        int statusCode,
+        string message,
+        string? detail)
     {
         context.Response.ContentType = "application/json";
-        context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+        context.Response.StatusCode = statusCode;
 
         var response = new ApiErrorResponse
         {
-            StatusCode = context.Response.StatusCode,
-            Message = "An unexpected error occurred.",
-            // Only expose detailed exception messages during local development.
-            Detail = _environment.IsDevelopment() ? exception.Message : null
+            StatusCode = statusCode,
+            Message = message,
+            Detail = detail
         };
 
         var json = JsonSerializer.Serialize(response, new JsonSerializerOptions
