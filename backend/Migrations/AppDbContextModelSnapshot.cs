@@ -28,9 +28,15 @@ namespace ExamSphere.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ClientEventId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Details")
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)");
+
+                    b.Property<int?>("DurationSeconds")
+                        .HasColumnType("integer");
 
                     b.Property<string>("EventType")
                         .IsRequired()
@@ -46,12 +52,32 @@ namespace ExamSphere.Api.Migrations
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewerNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ReviewedByUserId");
+
                     b.HasIndex("StudentId");
+
+                    b.HasIndex("ExamAttemptId", "ClientEventId")
+                        .IsUnique();
 
                     b.HasIndex("ExamAttemptId", "OccurredAtUtc");
 
@@ -60,6 +86,44 @@ namespace ExamSphere.Api.Migrations
                     b.HasIndex("ExaminationId", "StudentId", "OccurredAtUtc");
 
                     b.ToTable("ExamActivityLogs");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityReviewAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamActivityLogId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)");
+
+                    b.Property<DateTime>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ReviewerUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewerUserId");
+
+                    b.HasIndex("ExamActivityLogId", "ReviewedAtUtc");
+
+                    b.ToTable("ExamActivityReviewAudits");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAssignment", b =>
@@ -206,6 +270,9 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<int>("PassingMarks")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("RequireCameraMonitoring")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("StartsAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -406,6 +473,11 @@ namespace ExamSphere.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ExamSphere.Api.Models.User", "ReviewedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ExamSphere.Api.Models.User", "Student")
                         .WithMany()
                         .HasForeignKey("StudentId")
@@ -416,7 +488,28 @@ namespace ExamSphere.Api.Migrations
 
                     b.Navigation("Examination");
 
+                    b.Navigation("ReviewedByUser");
+
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityReviewAudit", b =>
+                {
+                    b.HasOne("ExamSphere.Api.Models.ExamActivityLog", "ExamActivityLog")
+                        .WithMany("ReviewAudits")
+                        .HasForeignKey("ExamActivityLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExamSphere.Api.Models.User", "ReviewerUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ExamActivityLog");
+
+                    b.Navigation("ReviewerUser");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAssignment", b =>
@@ -538,6 +631,11 @@ namespace ExamSphere.Api.Migrations
                     b.Navigation("ExamAttempt");
 
                     b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityLog", b =>
+                {
+                    b.Navigation("ReviewAudits");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAttempt", b =>

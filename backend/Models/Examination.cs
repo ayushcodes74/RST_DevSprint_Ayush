@@ -39,6 +39,11 @@ public class Examination
 
     public bool IsPublished { get; set; }
 
+    /// <summary>
+    /// Opt-in flag enabling browser webcam permission and local face-presence signals.
+    /// </summary>
+    public bool RequireCameraMonitoring { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ICollection<ExamQuestion> ExamQuestions { get; set; } = new List<ExamQuestion>();

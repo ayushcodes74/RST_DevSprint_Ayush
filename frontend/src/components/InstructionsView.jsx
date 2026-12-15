@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { formatDateTime } from '../utils/examUtils';
 
@@ -12,9 +12,71 @@ export default function InstructionsView({
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
 
+  // Opt-in pre-exam camera check (only used when exam.requireCameraMonitoring is true)
+  const [cameraStatus, setCameraStatus] = useState('idle'); // 'idle' | 'checking' | 'ready' | 'denied' | 'missing' | 'unavailable' | 'unsupported'
+  const [cameraError, setCameraError] = useState('');
+  const previewVideoRef = useRef(null);
+  const previewStreamRef = useRef(null);
+
+  function stopPreviewStream() {
+    if (previewStreamRef.current) {
+      for (const track of previewStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      previewStreamRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    return () => stopPreviewStream();
+  }, []);
+
+  async function handleCheckCamera() {
+    setCameraError('');
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setCameraStatus('unsupported');
+      setCameraError('Your browser does not support camera access (mediaDevices.getUserMedia).');
+      return;
+    }
+
+    stopPreviewStream();
+    setCameraStatus('checking');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+        audio: false,
+      });
+      previewStreamRef.current = stream;
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = stream;
+        previewVideoRef.current.play?.().catch(() => {});
+      }
+      const [track] = stream.getVideoTracks();
+      if (!track || track.readyState !== 'live') {
+        setCameraStatus('unavailable');
+        setCameraError('Camera stream is not active.');
+        return;
+      }
+      setCameraStatus('ready');
+    } catch (err) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setCameraStatus('denied');
+        setCameraError('Camera permission was denied. Allow camera access in browser settings and retry.');
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraStatus('missing');
+        setCameraError('No webcam device was detected.');
+      } else {
+        setCameraStatus('unavailable');
+        setCameraError('Camera is temporarily unavailable or in use by another application.');
+      }
+    }
+  }
+
   async function handleStartOrResume() {
     setError('');
     setStarting(true);
+    stopPreviewStream();
 
     try {
       if (existingAttempt && existingAttempt.status === 'InProgress') {
@@ -31,7 +93,6 @@ export default function InstructionsView({
       const attempt = await api.startAttempt(exam.id);
       onAttemptReady(attempt);
     } catch (err) {
-      // If an active attempt already exists or was auto-finalized, try fetching it cleanly
       if (err.status === 409) {
         try {
           const existing = await api.getAttemptByExam(exam.id);
@@ -54,7 +115,15 @@ export default function InstructionsView({
 
   return (
     <section className="page-container narrow" aria-labelledby="instructions-heading">
-      <button type="button" className="btn btn-link" onClick={onBack} disabled={starting}>
+      <button
+        type="button"
+        className="btn btn-link"
+        onClick={() => {
+          stopPreviewStream();
+          onBack();
+        }}
+        disabled={starting}
+      >
         ← Back to Dashboard
       </button>
 
@@ -118,6 +187,65 @@ export default function InstructionsView({
           </ul>
         </div>
 
+        {exam.requireCameraMonitoring && (
+          <div className="rules-box">
+            <div className="exam-card-top" style={{ marginBottom: '0.5rem' }}>
+              <h2 style={{ margin: 0 }}>Camera &amp; Presence Monitoring</h2>
+              <span
+                className={`status-pill ${
+                  cameraStatus === 'ready'
+                    ? 'status-success'
+                    : cameraStatus === 'denied' || cameraStatus === 'missing' || cameraStatus === 'unavailable' || cameraStatus === 'unsupported'
+                      ? 'status-warning'
+                      : 'status-neutral'
+                }`}
+              >
+                {cameraStatus === 'ready'
+                  ? 'Camera Ready'
+                  : cameraStatus === 'checking'
+                    ? 'Checking...'
+                    : cameraStatus === 'idle'
+                      ? 'Not Checked'
+                      : `Camera: ${cameraStatus}`}
+              </span>
+            </div>
+            <p className="page-subtitle" style={{ marginBottom: '0.75rem' }}>
+              This exam uses local webcam face-presence checks (zero, one, or multiple faces).
+              Frames are processed strictly in your browser—no video or images are uploaded or stored.
+            </p>
+
+            <div className="camera-preview-row">
+              <video
+                ref={previewVideoRef}
+                muted
+                playsInline
+                autoPlay
+                className="camera-preview-box"
+                aria-label="Pre-exam camera preview"
+              />
+              <div className="camera-preview-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={handleCheckCamera}
+                  disabled={cameraStatus === 'checking' || starting}
+                >
+                  {cameraStatus === 'ready'
+                    ? 'Re-check Camera'
+                    : cameraStatus === 'idle'
+                      ? 'Check Camera'
+                      : 'Retry Camera'}
+                </button>
+                {cameraError && (
+                  <p className="text-warning" style={{ margin: 0, fontSize: '0.84rem' }}>
+                    {cameraError}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="alert alert-danger" role="alert">
             {error}
@@ -128,7 +256,10 @@ export default function InstructionsView({
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={onBack}
+            onClick={() => {
+              stopPreviewStream();
+              onBack();
+            }}
             disabled={starting}
           >
             Cancel

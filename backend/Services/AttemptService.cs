@@ -476,6 +476,7 @@ public class AttemptService : IAttemptService
             DurationMinutes = attempt.Examination.DurationMinutes,
             TotalMarks = attempt.Examination.TotalMarks,
             PassingMarks = attempt.Examination.PassingMarks,
+            RequireCameraMonitoring = attempt.Examination.RequireCameraMonitoring,
             Questions = questions,
             SavedAnswers = savedAnswers
         };

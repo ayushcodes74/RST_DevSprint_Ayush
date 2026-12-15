@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
     public DbSet<StudentAnswer> StudentAnswers => Set<StudentAnswer>();
     public DbSet<ExamActivityLog> ExamActivityLogs => Set<ExamActivityLog>();
+    public DbSet<ExamActivityReviewAudit> ExamActivityReviewAudits => Set<ExamActivityReviewAudit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -141,7 +142,14 @@ public class AppDbContext : DbContext
             entity.HasIndex(al => new { al.ExamAttemptId, al.OccurredAtUtc });
             entity.HasIndex(al => new { al.ExaminationId, al.StudentId, al.OccurredAtUtc });
             entity.HasIndex(al => new { al.ExamAttemptId, al.EventType, al.OccurredAtUtc });
+            entity.HasIndex(al => new { al.ExamAttemptId, al.ClientEventId }).IsUnique();
             entity.Property(al => al.EventType).HasConversion<string>().HasMaxLength(30);
+            entity.Property(al => al.ReviewStatus).HasConversion<string>().HasMaxLength(25);
+
+            entity.HasOne(al => al.ReviewedByUser)
+                  .WithMany()
+                  .HasForeignKey(al => al.ReviewedByUserId)
+                  .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasOne(al => al.ExamAttempt)
                   .WithMany()
@@ -157,6 +165,23 @@ public class AppDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(al => al.StudentId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamActivityReviewAudit>(entity =>
+        {
+            entity.HasIndex(ra => new { ra.ExamActivityLogId, ra.ReviewedAtUtc });
+            entity.Property(ra => ra.PreviousStatus).HasConversion<string>().HasMaxLength(25);
+            entity.Property(ra => ra.NewStatus).HasConversion<string>().HasMaxLength(25);
+
+            entity.HasOne(ra => ra.ExamActivityLog)
+                  .WithMany(al => al.ReviewAudits)
+                  .HasForeignKey(ra => ra.ExamActivityLogId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(ra => ra.ReviewerUser)
+                  .WithMany()
+                  .HasForeignKey(ra => ra.ReviewerUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

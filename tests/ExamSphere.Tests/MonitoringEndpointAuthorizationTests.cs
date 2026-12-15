@@ -267,6 +267,20 @@ public class MonitoringEndpointAuthorizationTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, examinerListStudents.StatusCode);
     }
 
+    [Fact]
+    public async Task ExportAndReviewEndpoints_EnforceRoleAndOwnership()
+    {
+        using var studentClient = await CreateAuthenticatedClientAsync("student1@test.local");
+        using var ownerClient = await CreateAuthenticatedClientAsync("owner@test.local");
+        using var otherClient = await CreateAuthenticatedClientAsync("other@test.local");
+        using var adminClient = await CreateAuthenticatedClientAsync("admin@test.local");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await studentClient.GetAsync($"/api/examinations/{_examId}/activity/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.GetAsync($"/api/examinations/{_examId}/activity/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.GetAsync($"/api/examinations/{_examId}/activity/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync($"/api/examinations/{_examId}/activity/export")).StatusCode);
+    }
+
     public void Dispose()
     {
         _factory.Dispose();

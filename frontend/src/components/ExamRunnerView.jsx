@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { useExamMonitoring } from '../hooks/useExamMonitoring';
+import { useWebcamMonitoring } from '../hooks/useWebcamMonitoring';
 import { formatCountdown } from '../utils/examUtils';
 
 const OPTION_KEYS = [
@@ -225,10 +226,20 @@ export default function ExamRunnerView({
     isFullscreen,
     enterFullscreen,
     dismissWarning,
+    reportEvent,
   } = useExamMonitoring({
     attemptId: attempt.id,
     enabled: attempt.status === 'InProgress' && !isExpiredLock,
   });
+
+  const webcamVideoRef = useRef(null);
+  const { cameraState, detectorState, cameraWarning } = useWebcamMonitoring({
+    enabled: Boolean(attempt.requireCameraMonitoring) && attempt.status === 'InProgress' && !isExpiredLock,
+    videoRef: webcamVideoRef,
+    onMonitoringEvent: reportEvent,
+  });
+
+  const activeWarning = cameraWarning || warningMessage;
 
   return (
     <section className="page-container" aria-label="Examination Runner">
@@ -269,10 +280,10 @@ export default function ExamRunnerView({
         </div>
       </header>
 
-      {warningMessage && (
+      {activeWarning && (
         <div className="alert alert-warning" role="status">
           <span>
-            <strong>Monitoring Notice ({loggedCount}):</strong> {warningMessage}
+            <strong>Monitoring Notice ({loggedCount}):</strong> {activeWarning}
           </span>
           <div className="alert-actions">
             {!isFullscreen && (
@@ -435,6 +446,35 @@ export default function ExamRunnerView({
                 <i className="legend-dot legend-unanswered" /> Unanswered
               </span>
             </div>
+
+            {attempt.requireCameraMonitoring && (
+              <div className="runner-camera-box">
+                <div className="exam-card-top" style={{ marginBottom: '0.45rem' }}>
+                  <span className="meta-label" style={{ fontSize: '0.8rem' }}>
+                    Local Camera
+                  </span>
+                  <span
+                    className={`status-pill ${
+                      cameraState === 'ready' ? 'status-success' : 'status-warning'
+                    }`}
+                  >
+                    {cameraState === 'ready'
+                      ? detectorState === 'ready'
+                        ? 'Active'
+                        : 'Stream On'
+                      : cameraState}
+                  </span>
+                </div>
+                <video
+                  ref={webcamVideoRef}
+                  muted
+                  playsInline
+                  autoPlay
+                  className="camera-preview-mini"
+                  aria-label="Exam monitoring webcam preview"
+                />
+              </div>
+            )}
           </aside>
         </div>
       )}

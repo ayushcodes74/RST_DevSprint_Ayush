@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace ExamSphere.Api.Models;
 
 /// <summary>
-/// Records a browser activity event observed during an active student exam attempt.
+/// Records a browser or local-camera activity signal observed during an active student exam attempt.
 /// </summary>
 public class ExamActivityLog
 {
@@ -20,8 +20,28 @@ public class ExamActivityLog
 
     public ActivityEventType EventType { get; set; }
 
+    /// <summary>
+    /// Optional client-generated idempotency key to prevent duplicate records during retries.
+    /// </summary>
+    public Guid? ClientEventId { get; set; }
+
+    /// <summary>
+    /// Optional duration in seconds for continuous conditions (e.g., face absent duration).
+    /// </summary>
+    public int? DurationSeconds { get; set; }
+
     [MaxLength(250)]
     public string? Details { get; set; }
 
     public DateTime OccurredAtUtc { get; set; } = DateTime.UtcNow;
+
+    public ActivityReviewStatus ReviewStatus { get; set; } = ActivityReviewStatus.Unreviewed;
+    public Guid? ReviewedByUserId { get; set; }
+    public User? ReviewedByUser { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+
+    [MaxLength(500)]
+    public string? ReviewerNotes { get; set; }
+
+    public ICollection<ExamActivityReviewAudit> ReviewAudits { get; set; } = new List<ExamActivityReviewAudit>();
 }

@@ -127,10 +127,22 @@ export const api = {
   getAttemptResult: (attemptId) =>
     request(`/api/attempts/${attemptId}/result`),
 
-  logActivity: (attemptId, eventType, details = null) =>
+  logActivity: (
+    attemptId,
+    eventType,
+    details = null,
+    clientEventId = null,
+    durationSeconds = null
+  ) =>
     request(`/api/attempts/${attemptId}/activity`, {
       method: 'POST',
-      body: JSON.stringify({ eventType, details }),
+      body: JSON.stringify({ eventType, details, clientEventId, durationSeconds }),
+    }),
+
+  logActivityBatch: (attemptId, events) =>
+    request(`/api/attempts/${attemptId}/activity/batch`, {
+      method: 'POST',
+      body: JSON.stringify({ events }),
     }),
 
   getSubjects: () => request('/api/subjects'),
@@ -203,8 +215,46 @@ export const api = {
 
   getExamResults: (examinationId) => request(`/api/examinations/${examinationId}/results`),
 
-  getExamActivityLogs: (examinationId) =>
-    request(`/api/examinations/${examinationId}/activity`),
+  getExamActivityLogs: (examinationId, filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.studentId) params.set('studentId', filters.studentId);
+    if (filters.eventType) params.set('eventType', filters.eventType);
+    if (filters.reviewStatus) params.set('reviewStatus', filters.reviewStatus);
+    if (filters.fromUtc) params.set('fromUtc', filters.fromUtc);
+    if (filters.toUtc) params.set('toUtc', filters.toUtc);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const qs = params.toString();
+    return request(`/api/examinations/${examinationId}/activity${qs ? `?${qs}` : ''}`);
+  },
+
+  reviewActivityLog: (examinationId, logId, newStatus, notes = null) =>
+    request(`/api/examinations/${examinationId}/activity/${logId}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ newStatus, notes }),
+    }),
+
+  downloadExamActivityCsv: async (examinationId) => {
+    const token = getStoredToken();
+    const response = await fetch(
+      `${API_BASE_URL}/api/examinations/${examinationId}/activity/export`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    if (!response.ok) {
+      throw new ApiError('Failed to export monitoring report.', response.status);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `examsphere-activity-${examinationId}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
 
   getExamActivitySummary: (examinationId) =>
     request(`/api/examinations/${examinationId}/activity/summary`),

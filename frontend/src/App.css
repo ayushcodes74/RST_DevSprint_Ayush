@@ -1713,3 +1713,61 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Camera Preview & Review Controls */
+.camera-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.camera-preview-box {
+  width: 180px;
+  height: 135px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  object-fit: cover;
+}
+
+.camera-preview-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 180px;
+}
+
+.runner-camera-box {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.camera-preview-mini {
+  width: 100%;
+  height: 130px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  object-fit: cover;
+}
+
+.review-inline-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 180px;
+}
+
+.review-inline-box select,
+.review-inline-box input {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  background: var(--surface);
+  color: var(--text);
+}

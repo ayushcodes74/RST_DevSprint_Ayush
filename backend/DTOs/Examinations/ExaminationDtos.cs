@@ -35,6 +35,7 @@ public class CreateExaminationRequestDto
     public int? DurationMinutes { get; set; }
 
     public bool IsPublished { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
 
     public List<Guid> AssignedStudentIds { get; set; } = new();
 }
@@ -66,6 +67,7 @@ public class UpdateExaminationRequestDto
     public int? DurationMinutes { get; set; }
 
     public bool IsPublished { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
 }
 
 public class PublishExaminationRequestDto
@@ -92,6 +94,7 @@ public class ExaminationSummaryDto
     public DateTime? StartsAtUtc { get; set; }
     public DateTime? EndsAtUtc { get; set; }
     public bool IsPublished { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
     public int QuestionCount { get; set; }
     public int AssignedStudentCount { get; set; }
     public Guid CreatedByUserId { get; set; }
@@ -127,6 +130,7 @@ public class ExaminationDetailDto
     public DateTime? StartsAtUtc { get; set; }
     public DateTime? EndsAtUtc { get; set; }
     public bool IsPublished { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public IReadOnlyList<ExamQuestionDetailDto> Questions { get; set; } = Array.Empty<ExamQuestionDetailDto>();
@@ -147,5 +151,6 @@ public class StudentExamPaperDto
     public int PassingMarks { get; set; }
     public DateTime? StartsAtUtc { get; set; }
     public DateTime? EndsAtUtc { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
     public IReadOnlyList<StudentQuestionDto> Questions { get; set; } = Array.Empty<StudentQuestionDto>();
 }

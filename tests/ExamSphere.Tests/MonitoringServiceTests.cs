@@ -197,19 +197,21 @@ public class MonitoringServiceTests
 
         // Examiner2 cannot view logs or summary for Examiner1's exam
         await Assert.ThrowsAsync<ForbiddenException>(() =>
-            service.GetExaminationActivityLogsAsync(seed.Exam.Id, seed.Examiner2.Id, UserRole.Examiner));
+            service.GetExaminationActivityLogsAsync(seed.Exam.Id, new ActivityLogFilterDto(), seed.Examiner2.Id, UserRole.Examiner));
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             service.GetExaminationActivitySummaryAsync(seed.Exam.Id, seed.Examiner2.Id, UserRole.Examiner));
 
         // Examiner1 and Admin can view logs and summary
-        var logs = await service.GetExaminationActivityLogsAsync(seed.Exam.Id, seed.Examiner1.Id, UserRole.Examiner);
+        var logs = await service.GetExaminationActivityLogsAsync(seed.Exam.Id, new ActivityLogFilterDto(), seed.Examiner1.Id, UserRole.Examiner);
         var summary = await service.GetExaminationActivitySummaryAsync(seed.Exam.Id, seed.Admin.Id, UserRole.Admin);
 
-        Assert.Single(logs);
+        Assert.Single(logs.Items);
+        Assert.Equal(1, logs.TotalCount);
         Assert.Equal(1, summary.TotalEvents);
         Assert.Single(summary.Students);
         Assert.Equal(1, summary.Students[0].EventCounts[ActivityEventType.CopyAttempt]);
+        Assert.Equal(ReviewPriorityCalculator.LowPriorityLabel, summary.Students[0].ReviewPriorityLabel);
     }
 
     [Fact]
@@ -316,6 +318,141 @@ public class MonitoringServiceTests
             {
                 EventType = ActivityEventType.TabHidden
             }, seed.Student1.Id));
+    }
+
+    [Fact]
+    public async Task LogBatchAsync_IsIdempotentWithClientEventId_AndSupportsNewCameraEvents()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var service = new MonitoringService(db);
+
+        var id1 = Guid.NewGuid();
+        var id2 = Guid.NewGuid();
+
+        var firstBatch = await service.LogBatchAsync(seed.AttemptId, new BatchLogActivityRequestDto
+        {
+            Events = new List<LogActivityEventRequestDto>
+            {
+                new() { EventType = ActivityEventType.FaceAbsent, ClientEventId = id1, DurationSeconds = 18, Details = "face absent 18s" },
+                new() { EventType = ActivityEventType.MultipleFaces, ClientEventId = id2, Details = "2 faces" }
+            }
+        }, seed.Student1.Id);
+
+        Assert.Equal(2, firstBatch.Count);
+        Assert.All(firstBatch, r => Assert.False(r.Suppressed));
+
+        // Retry same ClientEventIds -> suppressed and no duplicate rows created
+        var retryBatch = await service.LogBatchAsync(seed.AttemptId, new BatchLogActivityRequestDto
+        {
+            Events = new List<LogActivityEventRequestDto>
+            {
+                new() { EventType = ActivityEventType.FaceAbsent, ClientEventId = id1, DurationSeconds = 18 },
+                new() { EventType = ActivityEventType.MultipleFaces, ClientEventId = id2 }
+            }
+        }, seed.Student1.Id);
+
+        Assert.All(retryBatch, r => Assert.True(r.Suppressed));
+        Assert.Equal(2, await db.ExamActivityLogs.CountAsync());
+    }
+
+    [Fact]
+    public async Task ReviewActivityLogAndCsvExport_CreateAuditTrail_AndUpdatePriorityScore()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedActiveAttemptAsync(db);
+        var oldTime = DateTime.UtcNow.AddMinutes(-2);
+        var log1 = new ExamActivityLog
+        {
+            ExamAttemptId = seed.AttemptId,
+            ExaminationId = seed.Exam.Id,
+            StudentId = seed.Student1.Id,
+            EventType = ActivityEventType.MultipleFaces,
+            OccurredAtUtc = oldTime
+        };
+        var log2 = new ExamActivityLog
+        {
+            ExamAttemptId = seed.AttemptId,
+            ExaminationId = seed.Exam.Id,
+            StudentId = seed.Student1.Id,
+            EventType = ActivityEventType.TabHidden,
+            OccurredAtUtc = oldTime.AddSeconds(10)
+        };
+        db.ExamActivityLogs.AddRange(log1, log2);
+        await db.SaveChangesAsync();
+
+        var service = new MonitoringService(db);
+
+        // Before dismissal: MultipleFaces (6) + TabHidden (3) = 9 -> Needs review
+        var beforeSummary = await service.GetExaminationActivitySummaryAsync(seed.Exam.Id, seed.Examiner1.Id, UserRole.Examiner);
+        Assert.Equal(ReviewPriorityCalculator.NeedsReviewLabel, beforeSummary.Students[0].ReviewPriorityLabel);
+
+        // Non-owning examiner cannot review or export
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.ReviewActivityLogAsync(seed.Exam.Id, log1.Id, new ReviewActivityLogRequestDto
+            {
+                NewStatus = ActivityReviewStatus.Dismissed,
+                Notes = "False positive"
+            }, seed.Examiner2.Id, UserRole.Examiner));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.ExportExaminationActivityCsvAsync(seed.Exam.Id, seed.Examiner2.Id, UserRole.Examiner));
+
+        // Owning examiner dismisses log1 -> audit created & priority drops to Low
+        var reviewed = await service.ReviewActivityLogAsync(seed.Exam.Id, log1.Id, new ReviewActivityLogRequestDto
+        {
+            NewStatus = ActivityReviewStatus.Dismissed,
+            Notes = "Lighting reflection"
+        }, seed.Examiner1.Id, UserRole.Examiner);
+
+        Assert.Equal(ActivityReviewStatus.Dismissed, reviewed.ReviewStatus);
+        Assert.Single(reviewed.ReviewAudits);
+        Assert.Equal(ActivityReviewStatus.Unreviewed, reviewed.ReviewAudits[0].PreviousStatus);
+        Assert.Equal(ActivityReviewStatus.Dismissed, reviewed.ReviewAudits[0].NewStatus);
+
+        var afterSummary = await service.GetExaminationActivitySummaryAsync(seed.Exam.Id, seed.Examiner1.Id, UserRole.Examiner);
+        Assert.Equal(ReviewPriorityCalculator.LowPriorityLabel, afterSummary.Students[0].ReviewPriorityLabel);
+
+        // Filtered query works
+        var dismissedOnly = await service.GetExaminationActivityLogsAsync(
+            seed.Exam.Id,
+            new ActivityLogFilterDto { ReviewStatus = ActivityReviewStatus.Dismissed },
+            seed.Examiner1.Id,
+            UserRole.Examiner);
+        Assert.Single(dismissedOnly.Items);
+
+        // CSV export contains both logs, review notes, and priority label
+        var (fileName, csv) = await service.ExportExaminationActivityCsvAsync(seed.Exam.Id, seed.Examiner1.Id, UserRole.Examiner);
+        Assert.EndsWith(".csv", fileName);
+        Assert.Contains("MultipleFaces", csv);
+        Assert.Contains("Lighting reflection", csv);
+        Assert.Contains(ReviewPriorityCalculator.LowPriorityLabel, csv);
+    }
+
+    [Fact]
+    public void ReviewPriorityCalculator_EscalatesForRepeatedAndMultiSignalEvents()
+    {
+        var single = ReviewPriorityCalculator.Calculate(new[]
+        {
+            new ExamActivityLog { EventType = ActivityEventType.MultipleFaces }
+        });
+        Assert.Equal(ReviewPriorityCalculator.LowPriorityLabel, single.Label);
+
+        var high = ReviewPriorityCalculator.Calculate(new[]
+        {
+            new ExamActivityLog { EventType = ActivityEventType.MultipleFaces },
+            new ExamActivityLog { EventType = ActivityEventType.MultipleFaces },
+            new ExamActivityLog { EventType = ActivityEventType.TabHidden },
+            new ExamActivityLog { EventType = ActivityEventType.FaceAbsent, DurationSeconds = 30 }
+        });
+        Assert.Equal(ReviewPriorityCalculator.HighPriorityLabel, high.Label);
+        Assert.True(high.Score >= 18);
     }
 
     private sealed record SeedData(

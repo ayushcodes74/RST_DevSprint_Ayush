@@ -33,6 +33,9 @@ export default function ExaminerCreateExamView({
   );
   const [endsAtLocal, setEndsAtLocal] = useState(toLocalDateTimeInput(editingExam?.endsAtUtc));
   const [isPublished, setIsPublished] = useState(Boolean(editingExam?.isPublished));
+  const [requireCameraMonitoring, setRequireCameraMonitoring] = useState(
+    Boolean(editingExam?.requireCameraMonitoring)
+  );
 
   const [selectedQuestionIds, setSelectedQuestionIds] = useState(() =>
     editingExam?.questions ? editingExam.questions.map((q) => q.question.id) : []
@@ -160,6 +163,7 @@ export default function ExaminerCreateExamView({
           endsAtUtc,
           durationMinutes: parsedDuration,
           isPublished,
+          requireCameraMonitoring,
         });
 
         // Sync student assignments if changed during edit
@@ -189,6 +193,7 @@ export default function ExaminerCreateExamView({
           endsAtUtc,
           durationMinutes: parsedDuration,
           isPublished,
+          requireCameraMonitoring,
           assignedStudentIds: selectedStudentIds,
         });
       }
@@ -341,6 +346,15 @@ export default function ExaminerCreateExamView({
                 disabled={saving}
               />
               Publish immediately
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={requireCameraMonitoring}
+                onChange={(e) => setRequireCameraMonitoring(e.target.checked)}
+                disabled={saving}
+              />
+              Require camera monitoring
             </label>
           </div>
         </div>

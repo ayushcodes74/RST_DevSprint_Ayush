@@ -47,5 +47,18 @@ public enum ActivityEventType
     FullscreenExit = 3,
     CopyAttempt = 4,
     PasteAttempt = 5,
-    ContextMenu = 6
+    ContextMenu = 6,
+    WindowFocus = 7,
+    CameraPermissionDenied = 8,
+    CameraUnavailable = 9,
+    FaceAbsent = 10,
+    MultipleFaces = 11
+}
+
+public enum ActivityReviewStatus
+{
+    Unreviewed = 1,
+    Reviewed = 2,
+    Dismissed = 3,
+    RequiresFollowUp = 4
 }

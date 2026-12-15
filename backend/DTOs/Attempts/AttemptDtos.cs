@@ -37,6 +37,7 @@ public class ExamAttemptDto
     public int? DurationMinutes { get; set; }
     public int TotalMarks { get; set; }
     public int PassingMarks { get; set; }
+    public bool RequireCameraMonitoring { get; set; }
     public IReadOnlyList<StudentQuestionDto> Questions { get; set; } = Array.Empty<StudentQuestionDto>();
     public IReadOnlyList<SavedAnswerDto> SavedAnswers { get; set; } = Array.Empty<SavedAnswerDto>();
 }

@@ -100,7 +100,8 @@ public class ExaminationService : IExaminationService
             PassingMarks = request.PassingMarks,
             StartsAtUtc = request.StartsAtUtc,
             EndsAtUtc = request.EndsAtUtc,
-            IsPublished = request.IsPublished
+            IsPublished = request.IsPublished,
+            RequireCameraMonitoring = request.RequireCameraMonitoring
         };
 
         for (var i = 0; i < orderedQuestions.Count; i++)
@@ -169,6 +170,7 @@ public class ExaminationService : IExaminationService
         exam.StartsAtUtc = request.StartsAtUtc;
         exam.EndsAtUtc = request.EndsAtUtc;
         exam.IsPublished = request.IsPublished;
+        exam.RequireCameraMonitoring = request.RequireCameraMonitoring;
 
         var existingByQuestionId = exam.ExamQuestions.ToDictionary(eq => eq.QuestionId);
         var desiredQuestionIds = orderedQuestions.Select(q => q.Id).ToHashSet();
@@ -328,6 +330,7 @@ public class ExaminationService : IExaminationService
                 StartsAtUtc = ea.Examination.StartsAtUtc,
                 EndsAtUtc = ea.Examination.EndsAtUtc,
                 IsPublished = ea.Examination.IsPublished,
+                RequireCameraMonitoring = ea.Examination.RequireCameraMonitoring,
                 QuestionCount = ea.Examination.ExamQuestions.Count,
                 AssignedStudentCount = ea.Examination.ExamAssignments.Count,
                 CreatedByUserId = ea.Examination.CreatedByUserId,
@@ -382,6 +385,7 @@ public class ExaminationService : IExaminationService
             PassingMarks = exam.PassingMarks,
             StartsAtUtc = exam.StartsAtUtc,
             EndsAtUtc = exam.EndsAtUtc,
+            RequireCameraMonitoring = exam.RequireCameraMonitoring,
             Questions = questions
         };
     }
@@ -538,6 +542,7 @@ public class ExaminationService : IExaminationService
             StartsAtUtc = exam.StartsAtUtc,
             EndsAtUtc = exam.EndsAtUtc,
             IsPublished = exam.IsPublished,
+            RequireCameraMonitoring = exam.RequireCameraMonitoring,
             CreatedByUserId = exam.CreatedByUserId,
             CreatedAtUtc = exam.CreatedAtUtc,
             Questions = exam.ExamQuestions
