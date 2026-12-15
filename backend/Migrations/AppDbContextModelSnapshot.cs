@@ -22,6 +22,46 @@ namespace ExamSphere.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("ExamAttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExaminationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("ExamAttemptId", "OccurredAtUtc");
+
+                    b.HasIndex("ExamAttemptId", "EventType", "OccurredAtUtc");
+
+                    b.HasIndex("ExaminationId", "StudentId", "OccurredAtUtc");
+
+                    b.ToTable("ExamActivityLogs");
+                });
+
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -350,6 +390,33 @@ namespace ExamSphere.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("ExamSphere.Api.Models.ExamActivityLog", b =>
+                {
+                    b.HasOne("ExamSphere.Api.Models.ExamAttempt", "ExamAttempt")
+                        .WithMany()
+                        .HasForeignKey("ExamAttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExamSphere.Api.Models.Examination", "Examination")
+                        .WithMany()
+                        .HasForeignKey("ExaminationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExamSphere.Api.Models.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ExamAttempt");
+
+                    b.Navigation("Examination");
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("ExamSphere.Api.Models.ExamAssignment", b =>

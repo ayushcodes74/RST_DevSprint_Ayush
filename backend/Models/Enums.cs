@@ -39,3 +39,13 @@ public enum AttemptStatus
     Submitted = 2,
     AutoSubmitted = 3
 }
+
+public enum ActivityEventType
+{
+    TabHidden = 1,
+    WindowBlur = 2,
+    FullscreenExit = 3,
+    CopyAttempt = 4,
+    PasteAttempt = 5,
+    ContextMenu = 6
+}

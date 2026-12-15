@@ -126,4 +126,10 @@ export const api = {
 
   getAttemptResult: (attemptId) =>
     request(`/api/attempts/${attemptId}/result`),
+
+  logActivity: (attemptId, eventType, details = null) =>
+    request(`/api/attempts/${attemptId}/activity`, {
+      method: 'POST',
+      body: JSON.stringify({ eventType, details }),
+    }),
 };

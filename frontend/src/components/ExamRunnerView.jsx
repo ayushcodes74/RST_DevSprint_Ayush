@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useExamMonitoring } from '../hooks/useExamMonitoring';
 import { formatCountdown } from '../utils/examUtils';
 
 const OPTION_KEYS = [
@@ -218,6 +219,17 @@ export default function ExamRunnerView({
   const currentSaveState = currentQuestion ? saveStates[currentQuestion.id] || 'idle' : 'idle';
   const isUrgent = remainingSeconds !== null && remainingSeconds <= 120;
 
+  const {
+    warningMessage,
+    loggedCount,
+    isFullscreen,
+    enterFullscreen,
+    dismissWarning,
+  } = useExamMonitoring({
+    attemptId: attempt.id,
+    enabled: attempt.status === 'InProgress' && !isExpiredLock,
+  });
+
   return (
     <section className="page-container" aria-label="Examination Runner">
       <header className="runner-topbar card">
@@ -227,6 +239,16 @@ export default function ExamRunnerView({
         </div>
 
         <div className="runner-status-group">
+          {!isFullscreen && !isExpiredLock && (
+            <button
+              type="button"
+              className="btn btn-small btn-secondary"
+              onClick={enterFullscreen}
+            >
+              Enter Fullscreen
+            </button>
+          )}
+
           <div
             className={`timer-box ${isUrgent ? 'timer-urgent' : ''}`}
             aria-live="polite"
@@ -246,6 +268,32 @@ export default function ExamRunnerView({
           </button>
         </div>
       </header>
+
+      {warningMessage && (
+        <div className="alert alert-warning" role="status">
+          <span>
+            <strong>Monitoring Notice ({loggedCount}):</strong> {warningMessage}
+          </span>
+          <div className="alert-actions">
+            {!isFullscreen && (
+              <button
+                type="button"
+                className="btn btn-small btn-secondary"
+                onClick={enterFullscreen}
+              >
+                Return to Fullscreen
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-small btn-secondary"
+              onClick={dismissWarning}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {(saveError || submitError) && (
         <div className="alert alert-danger" role="alert">

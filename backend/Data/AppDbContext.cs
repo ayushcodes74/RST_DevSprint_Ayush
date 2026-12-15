@@ -20,6 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<ExamAssignment> ExamAssignments => Set<ExamAssignment>();
     public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
     public DbSet<StudentAnswer> StudentAnswers => Set<StudentAnswer>();
+    public DbSet<ExamActivityLog> ExamActivityLogs => Set<ExamActivityLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -133,6 +134,29 @@ public class AppDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(sa => sa.QuestionId)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExamActivityLog>(entity =>
+        {
+            entity.HasIndex(al => new { al.ExamAttemptId, al.OccurredAtUtc });
+            entity.HasIndex(al => new { al.ExaminationId, al.StudentId, al.OccurredAtUtc });
+            entity.HasIndex(al => new { al.ExamAttemptId, al.EventType, al.OccurredAtUtc });
+            entity.Property(al => al.EventType).HasConversion<string>().HasMaxLength(30);
+
+            entity.HasOne(al => al.ExamAttempt)
+                  .WithMany()
+                  .HasForeignKey(al => al.ExamAttemptId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(al => al.Examination)
+                  .WithMany()
+                  .HasForeignKey(al => al.ExaminationId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(al => al.Student)
+                  .WithMany()
+                  .HasForeignKey(al => al.StudentId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
