@@ -349,8 +349,8 @@ public class AttemptService : IAttemptService
         var now = DateTime.UtcNow;
         var expiredIds = await _db.ExamAttempts
             .Where(a => a.Status == AttemptStatus.InProgress
-                        && a.DeadlineUtc.HasValue
-                        && a.DeadlineUtc.Value <= now)
+                        && ((a.DeadlineUtc.HasValue && a.DeadlineUtc.Value <= now)
+                            || (a.Examination.EndsAtUtc.HasValue && a.Examination.EndsAtUtc.Value <= now)))
             .Select(a => a.Id)
             .ToListAsync(cancellationToken);
 

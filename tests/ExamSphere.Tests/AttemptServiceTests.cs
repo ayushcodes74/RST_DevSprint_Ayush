@@ -7,6 +7,8 @@ using ExamSphere.Api.Models;
 using ExamSphere.Api.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ExamSphere.Tests;
 
@@ -461,6 +463,114 @@ public class AttemptServiceTests
         var result = await service.GetAttemptResultAsync(attempt.Id, seed.Student1.Id);
         Assert.Equal(AttemptStatus.AutoSubmitted, result.Status);
         Assert.Equal(0, result.ObtainedMarks);
+    }
+
+    [Fact]
+    public async Task StartAttempt_ComputesDeadlineFromDuration_WhenNoScheduledEnd()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, durationMinutes: 45, endsAtUtc: null);
+        var service = new AttemptService(db);
+
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        Assert.NotNull(attempt.DeadlineUtc);
+        var expected = attempt.StartedAtUtc.AddMinutes(45);
+        Assert.True(Math.Abs((attempt.DeadlineUtc.Value - expected).TotalSeconds) < 1);
+    }
+
+    [Fact]
+    public async Task GetAttemptAndGetActiveAttemptByExam_DoNotExtendDeadline_OnRefreshOrReconnect()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, durationMinutes: 30);
+        var service = new AttemptService(db);
+
+        var started = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+        await Task.Delay(50);
+
+        var refreshedByExam = await service.GetActiveAttemptByExamAsync(seed.Exam.Id, seed.Student1.Id);
+        var refreshedById = await service.GetAttemptAsync(started.Id, seed.Student1.Id);
+
+        Assert.Equal(started.StartedAtUtc, refreshedByExam.StartedAtUtc);
+        Assert.Equal(started.DeadlineUtc, refreshedByExam.DeadlineUtc);
+        Assert.Equal(started.StartedAtUtc, refreshedById.StartedAtUtc);
+        Assert.Equal(started.DeadlineUtc, refreshedById.DeadlineUtc);
+    }
+
+    [Fact]
+    public async Task ExpiredAttemptFinalizerService_AutoFinalizesOverdueAttempt_WithoutStudentAction()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, durationMinutes: 10);
+        var attemptService = new AttemptService(db);
+        var attempt = await attemptService.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        await attemptService.SaveAnswerAsync(attempt.Id, new SaveAnswerRequestDto
+        {
+            QuestionId = seed.Q1.Id,
+            SelectedOption = McqOption.B
+        }, seed.Student1.Id);
+
+        var row = await db.ExamAttempts.FirstAsync(a => a.Id == attempt.Id);
+        row.DeadlineUtc = DateTime.UtcNow.AddSeconds(-5);
+        await db.SaveChangesAsync();
+
+        var services = new ServiceCollection();
+        services.AddDbContext<AppDbContext>(options => options.UseSqlite(conn));
+        services.AddScoped<IAttemptService, AttemptService>();
+        await using var provider = services.BuildServiceProvider();
+
+        var worker = new ExpiredAttemptFinalizerService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ExpiredAttemptFinalizerService>.Instance);
+
+        var finalizedCount = await worker.RunSweepOnceAsync();
+        Assert.Equal(1, finalizedCount);
+
+        // Second sweep is idempotent and does not re-score or create duplicates
+        var secondSweep = await worker.RunSweepOnceAsync();
+        Assert.Equal(0, secondSweep);
+
+        await db.Entry(row).ReloadAsync();
+        Assert.Equal(AttemptStatus.AutoSubmitted, row.Status);
+        Assert.Equal(5, row.ObtainedMarks);
+        Assert.True(row.IsPassed);
+        Assert.Single(await db.ExamAttempts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task FinalizeExpiredAttemptsAsync_AutoFinalizesAttempt_WhenExaminationEndsAtUtcPassed()
+    {
+        var (db, conn) = CreateSqliteDb();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var seed = await SeedScenarioAsync(db, durationMinutes: null, endsAtUtc: DateTime.UtcNow.AddMinutes(30));
+        var service = new AttemptService(db);
+
+        var attempt = await service.StartAttemptAsync(seed.Exam.Id, seed.Student1.Id);
+
+        // Simulate scheduled exam end time passing
+        seed.Exam.EndsAtUtc = DateTime.UtcNow.AddSeconds(-5);
+        var row = await db.ExamAttempts.FirstAsync(a => a.Id == attempt.Id);
+        row.DeadlineUtc = DateTime.UtcNow.AddMinutes(10);
+        await db.SaveChangesAsync();
+
+        var count = await service.FinalizeExpiredAttemptsAsync();
+        Assert.Equal(1, count);
+
+        var result = await service.GetAttemptResultAsync(attempt.Id, seed.Student1.Id);
+        Assert.Equal(AttemptStatus.AutoSubmitted, result.Status);
     }
 
     private sealed record SeedData(
